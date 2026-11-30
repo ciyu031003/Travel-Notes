@@ -766,6 +766,31 @@ html.dark .m-skeleton::after {
   inset: 0;
   background: rgba(24, 14, 8, 0.44);
 }
+/* 加深遮罩变体（scrim="strong"）：抽屉面是半透明玻璃（.m-sheet 自带 backdrop-filter），
+   默认 0.44 的纯色遮罩压不住下层内容 —— 票据「调整票面」打开时能读到背后的票卡文字
+   （"BOARDING PASS / 三字码 / 时刻"），用户反馈「能看到下一页内容」。
+   做法：更深底色 + 一层轻微背景模糊，让下层只剩色块轮廓、文字不可辨认。
+   只写标准 backdrop-filter：手写 -webkit- 前缀会被 Lightning CSS 当成同一条声明去重，
+   反而把标准属性删掉（见 app/tabbar-glass.css 的同款说明）。 */
+.m-sheet-backdrop--strong {
+  background: rgba(20, 12, 7, 0.74);
+  backdrop-filter: blur(12px) saturate(0.92);
+}
+/* 减少透明偏好：不再模糊，退化成更深纯色（性能与观感都更稳） */
+@media (prefers-reduced-transparency: reduce) {
+  .m-sheet-backdrop--strong {
+    background: rgba(14, 9, 5, 0.92);
+    backdrop-filter: none;
+  }
+}
+/* 低端机：全屏常驻 backdrop-filter 是滚动掉帧的大头，直接回退纯色（与 .m-glass 同口径） */
+html.low-end .m-sheet-backdrop--strong {
+  backdrop-filter: none;
+}
+/* 暗色：底色更深一档，避免深色页面透过玻璃面仍能看出票卡亮部 */
+html.dark .m-sheet-backdrop--strong {
+  background: rgba(6, 4, 3, 0.84);
+}
 .m-sheet {
   position: absolute;
   left: 0;

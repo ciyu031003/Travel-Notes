@@ -42,6 +42,7 @@ export function BottomSheet({
   children,
   className,
   dismissible = true,
+  scrim = 'default',
 }: {
   open: boolean
   onClose: () => void
@@ -49,6 +50,14 @@ export function BottomSheet({
   children: ReactNode
   className?: string
   dismissible?: boolean
+  /**
+   * 遮罩强度：
+   * - default：全站默认（rgba 0.44 纯色），其它抽屉逐像素不变；
+   * - strong：抽屉面是半透明玻璃，默认遮罩会让下层页面透上来（票据「调整票面」被
+   *   反馈"能看到下一页内容"）。strong 加深不透明度并轻微模糊背景，底层内容不可辨认。
+   * 只影响遮罩观感，动画 / 关闭 / dismissible 行为完全不变。
+   */
+  scrim?: 'default' | 'strong'
 }) {
   const dragControls = useDragControls()
   const panelRef = useRef<HTMLDivElement | null>(null)
@@ -88,7 +97,7 @@ export function BottomSheet({
               onClick={() => {
                 if (dismissible) onClose()
               }}
-              className="m-sheet-backdrop"
+              className={cn('m-sheet-backdrop', scrim === 'strong' && 'm-sheet-backdrop--strong')}
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}

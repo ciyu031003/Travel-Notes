@@ -233,8 +233,10 @@ export default function TicketEditSheet({
     onReset()
   }
 
+  // scrim="strong"：票面预览 + 六个字段，抽屉面是半透明玻璃；用默认遮罩时下层票卡
+  // （BOARDING PASS / 三字码）会透上来，用户反馈「能看到下一页内容」。加深遮罩后不可辨认。
   return (
-    <BottomSheet open={open} onClose={onClose} title="调整票面">
+    <BottomSheet open={open} onClose={onClose} title="调整票面" scrim="strong">
       <div className="space-y-4">
         <div>
           <div className="flex items-baseline justify-between gap-2">
