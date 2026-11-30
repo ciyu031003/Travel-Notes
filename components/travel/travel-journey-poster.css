@@ -1,0 +1,637 @@
+/* ==========================================================================
+   旅程页「电影沉浸海报」（C · 2026-12-01）
+   --------------------------------------------------------------------------
+   首张 4:5 竖版海报、其后 16:9 横版剧照；封面全幅 + 底部渐变 + 衬线大标题。
+   海报表面永远是"暗底"（照片或深色渐变），所以叠层文字统一用白色/白色玻璃，
+   这是物理正确的做法（与主题亮暗无关），本地变量集中在这里。
+   无封面时用 --m-tone-* 派生 4 套文字海报配色（按 slug 稳定取色，不随机跳变）。
+   ========================================================================== */
+
+.tjp-poster {
+  --tjp-ink: white;
+  --tjp-ink-dim: color-mix(in srgb, white 78%, transparent);
+  --tjp-ink-faint: color-mix(in srgb, white 60%, transparent);
+  --tjp-glass: color-mix(in srgb, white 16%, transparent);
+  --tjp-glass-line: color-mix(in srgb, white 30%, transparent);
+  --tjp-glow: color-mix(in srgb, black 26%, transparent);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 26px;
+  background-color: var(--m-surface-2);
+  box-shadow:
+    0 2px 6px var(--tjp-glow),
+    0 26px 48px -30px color-mix(in srgb, var(--m-accent-strong) 55%, transparent);
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.tjp-poster--hero {
+  aspect-ratio: 4 / 5;
+}
+
+.tjp-poster--wide {
+  aspect-ratio: 16 / 9;
+  border-radius: 22px;
+}
+
+.tjp-link {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+}
+
+/* ── 封面层（视差）：多留 12% 高度，位移时不露底 ─────────────────────── */
+.tjp-media {
+  position: absolute;
+  inset: -6% 0;
+  z-index: 0;
+  will-change: transform;
+}
+
+.tjp-img {
+  width: 100%;
+  height: 100%;
+}
+
+/* ── 文字海报底：深色渐变 + 光斑 + 首字水印 ───────────────────────────
+   端色一律向黑（而不是向 --m-bg）压深：海报表面必须是暗底，白字才立得住；
+   亮色页面里的深色海报也因此有"影院灯箱"的反差。 */
+.tjp-plate {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--m-accent-strong) 72%, black) 0%,
+    color-mix(in srgb, var(--m-tone-sun-fg) 56%, black) 100%
+  );
+}
+
+.tjp-poster[data-tone='1'] .tjp-plate,
+.tjp-rest-blank[data-tone='1'] {
+  background-image: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--m-tone-blush-fg) 74%, black) 0%,
+    color-mix(in srgb, var(--m-accent) 52%, black) 100%
+  );
+}
+
+.tjp-poster[data-tone='2'] .tjp-plate,
+.tjp-rest-blank[data-tone='2'] {
+  background-image: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--m-tone-mint-fg) 62%, black) 0%,
+    color-mix(in srgb, var(--m-tone-sky-fg) 66%, black) 100%
+  );
+}
+
+.tjp-poster[data-tone='3'] .tjp-plate,
+.tjp-rest-blank[data-tone='3'] {
+  background-image: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--m-tone-lavender-fg) 64%, black) 0%,
+    color-mix(in srgb, var(--m-tone-peach-fg) 54%, black) 100%
+  );
+}
+
+.tjp-plate-glow {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(58% 42% at 22% 8%, color-mix(in srgb, white 26%, transparent) 0%, transparent 62%),
+    radial-gradient(48% 36% at 88% 78%, color-mix(in srgb, white 14%, transparent) 0%, transparent 66%);
+}
+
+.tjp-plate-ring {
+  position: absolute;
+  inset-inline-end: -18%;
+  top: -12%;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, white 26%, transparent);
+}
+
+.tjp-plate-mark {
+  position: absolute;
+  inset-inline-end: 7%;
+  top: 6%;
+  font-family: var(--art-serif, 'Source Serif 4'), 'Songti SC', 'SimSun', 'STSong', 'Noto Serif CJK SC', serif;
+  font-size: 116px;
+  line-height: 1;
+  color: color-mix(in srgb, white 13%, transparent);
+  user-select: none;
+}
+
+/* ── 渐变 / 内框：把照片压成"影院画幅" ─────────────────────────────── */
+.tjp-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-image: var(--m-grad-scrim);
+  pointer-events: none;
+}
+
+.tjp-frame {
+  position: absolute;
+  inset: 9px;
+  z-index: 2;
+  border-radius: 18px;
+  border: 1px solid color-mix(in srgb, white 20%, transparent);
+  pointer-events: none;
+}
+
+.tjp-poster--wide .tjp-frame {
+  inset: 7px;
+  border-radius: 15px;
+}
+
+/* ── 角标：玻璃票根 ────────────────────────────────────────────────── */
+.tjp-top {
+  position: absolute;
+  top: 16px;
+  inset-inline-start: 18px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tjp-poster--wide .tjp-top {
+  top: 13px;
+  inset-inline-start: 15px;
+}
+
+.tjp-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.06em;
+  color: var(--tjp-ink);
+  background-color: var(--tjp-glass);
+  border: 1px solid var(--tjp-glass-line);
+  box-shadow: 0 6px 16px -12px var(--tjp-glow);
+  backdrop-filter: blur(10px) saturate(150%);
+  -webkit-backdrop-filter: blur(10px) saturate(150%);
+}
+
+.tjp-status-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background-color: currentColor;
+  opacity: 0.72;
+}
+
+.tjp-status--muted {
+  color: var(--tjp-ink-dim);
+}
+
+/* ── 正文层：衬线大标题 + 克制的元信息 ─────────────────────────────── */
+.tjp-body {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 20px 20px 22px;
+}
+
+.tjp-poster--wide .tjp-body {
+  gap: 6px;
+  padding: 16px 18px 18px;
+}
+
+.tjp-kicker {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.18em;
+  color: var(--tjp-ink-faint);
+}
+
+.tjp-title {
+  margin: 0;
+  font-family: var(--art-serif, 'Source Serif 4'), 'Songti SC', 'SimSun', 'STSong', 'Noto Serif CJK SC', serif;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.26;
+  letter-spacing: 0.01em;
+  color: var(--tjp-ink);
+  text-wrap: balance;
+  text-shadow: 0 2px 18px color-mix(in srgb, black 34%, transparent);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.tjp-poster--wide .tjp-title {
+  font-size: 18px;
+  line-height: 1.32;
+  -webkit-line-clamp: 2;
+}
+
+.tjp-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--tjp-ink-dim);
+  text-shadow: 0 1px 12px color-mix(in srgb, black 30%, transparent);
+}
+
+.tjp-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tjp-meta-item .m-icon {
+  opacity: 0.78;
+}
+
+.tjp-dot {
+  width: 3px;
+  height: 3px;
+  margin-inline-end: 4px;
+  border-radius: 50%;
+  background-color: currentColor;
+  opacity: 0.45;
+}
+
+.tjp-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  color: var(--tjp-ink);
+}
+
+.tjp-poster[data-featured='0'] .tjp-cta {
+  display: none;
+}
+
+/* ── 「更多旅途」入口 ──────────────────────────────────────────────── */
+.tjp-more {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 14px;
+  border-radius: 20px;
+  text-align: start;
+  background-color: color-mix(in srgb, var(--m-surface-solid) 82%, transparent);
+  border: 1px solid var(--m-line);
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--m-text) 6%, transparent);
+  backdrop-filter: blur(14px) saturate(150%);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  transition:
+    transform var(--motion-fast) var(--motion-ease-out),
+    box-shadow var(--motion-base) var(--motion-ease-standard);
+}
+
+.tjp-more:active {
+  transform: scale(0.985);
+}
+
+.tjp-more-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 12px;
+  color: var(--m-accent-strong);
+  background-color: var(--m-accent-soft);
+}
+
+.tjp-more-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tjp-more-title {
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--m-text);
+}
+
+.tjp-more-sub {
+  font-size: 11px;
+  color: var(--m-faint);
+}
+
+.tjp-more-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--m-muted);
+  background-color: color-mix(in srgb, var(--m-surface-2) 88%, transparent);
+  transition: transform var(--motion-base) var(--motion-ease-standard);
+}
+
+.tjp-more.is-expanded .tjp-more-arrow {
+  transform: rotate(180deg);
+}
+
+/* ── 展开后的「其余旅途」紧凑行 ───────────────────────────────────── */
+.tjp-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tjp-rest-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 16px;
+  text-decoration: none;
+  background-color: color-mix(in srgb, var(--m-surface-solid) 74%, transparent);
+  border: 1px solid var(--m-line);
+  transition: background-color var(--motion-base) var(--motion-ease-standard);
+}
+
+.tjp-rest-link:active {
+  background-color: var(--m-surface-2);
+}
+
+.tjp-rest-thumb {
+  position: relative;
+  width: 46px;
+  height: 54px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 11px;
+  background-color: var(--m-surface-2);
+}
+
+.tjp-rest-blank {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background-image: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--m-accent-strong) 72%, black) 0%,
+    color-mix(in srgb, var(--m-tone-sun-fg) 56%, black) 100%
+  );
+  font-family: var(--art-serif, 'Source Serif 4'), 'Songti SC', 'SimSun', 'STSong', 'Noto Serif CJK SC', serif;
+  font-size: 18px;
+  color: color-mix(in srgb, white 88%, transparent);
+}
+
+.tjp-rest-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.tjp-rest-title {
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--m-text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tjp-rest-meta {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--m-faint);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tjp-rest-arrow {
+  flex: none;
+  color: var(--m-faint);
+}
+
+/* ── 优雅空态：仍然是一张海报 ──────────────────────────────────────── */
+.tjp-empty {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  /* 空态不做 4:5（那是给真海报的），方卡足够承载文案与 CTA，首屏也不至于只剩半张卡 */
+  aspect-ratio: 1 / 1;
+  border-radius: 26px;
+  background-color: var(--m-surface-2);
+  box-shadow:
+    0 2px 6px color-mix(in srgb, var(--m-text) 6%, transparent),
+    0 26px 48px -30px color-mix(in srgb, var(--m-accent-strong) 40%, transparent);
+}
+
+.tjp-empty-plate {
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--m-accent-strong) 72%, black) 0%,
+    color-mix(in srgb, var(--m-tone-sun-fg) 56%, black) 100%
+  );
+}
+
+.tjp-empty-mark {
+  position: absolute;
+  inset-inline-end: 6%;
+  top: 6%;
+  font-family: var(--art-serif, 'Source Serif 4'), 'Songti SC', 'SimSun', 'STSong', 'Noto Serif CJK SC', serif;
+  font-size: 120px;
+  line-height: 1;
+  color: color-mix(in srgb, white 18%, transparent);
+}
+
+.tjp-empty .tjp-plate-glow {
+  position: absolute;
+  inset: 0;
+  background-image:
+    radial-gradient(58% 42% at 22% 8%, color-mix(in srgb, white 24%, transparent) 0%, transparent 62%),
+    radial-gradient(48% 36% at 88% 78%, color-mix(in srgb, white 12%, transparent) 0%, transparent 66%);
+}
+
+.tjp-empty .tjp-plate-ring {
+  position: absolute;
+  inset-inline-end: -18%;
+  top: -12%;
+  width: 62%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, white 24%, transparent);
+}
+
+.tjp-empty-copy {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 24px 22px 26px;
+}
+
+.tjp-empty-kicker {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.18em;
+  color: color-mix(in srgb, white 62%, transparent);
+}
+
+.tjp-empty-title {
+  margin: 0;
+  font-family: var(--art-serif, 'Source Serif 4'), 'Songti SC', 'SimSun', 'STSong', 'Noto Serif CJK SC', serif;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.3;
+  color: white;
+  text-wrap: balance;
+}
+
+.tjp-empty-desc {
+  margin: 0;
+  max-width: 30ch;
+  font-size: 13px;
+  line-height: 1.6;
+  color: color-mix(in srgb, white 76%, transparent);
+}
+
+.tjp-empty-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  min-height: 40px;
+  margin-top: 4px;
+  padding: 0 16px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 650;
+  color: white;
+  background-color: color-mix(in srgb, white 18%, transparent);
+  border: 1px solid color-mix(in srgb, white 32%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: transform var(--motion-fast) var(--motion-ease-out);
+}
+
+.tjp-empty-action:active {
+  transform: scale(0.97);
+}
+
+/* ── 降低动态 ─────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .tjp-poster,
+  .tjp-more,
+  .tjp-more-arrow,
+  .tjp-rest-link,
+  .tjp-empty-action {
+    transition-duration: 0.01ms;
+  }
+
+  .tjp-poster {
+    will-change: auto;
+  }
+
+  .tjp-more:active,
+  .tjp-empty-action:active {
+    transform: none;
+  }
+}
+/* ── 段落头：衬线标题 + 眉标 + 计数 ─────────────────────────────── */
+.tjp-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+  padding-inline: 2px;
+}
+
+.tjp-section-kicker {
+  margin: 0 0 4px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.2em;
+  color: var(--m-accent-strong);
+  text-transform: uppercase;
+}
+
+.tjp-section-title {
+  margin: 0;
+  font-family: var(--art-serif, 'Source Serif 4'), 'Songti SC', 'SimSun', 'STSong', 'Noto Serif CJK SC', serif;
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: var(--m-text);
+}
+
+.tjp-section-count {
+  flex: none;
+  padding-bottom: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--m-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 海报竖排：首张 4:5 与后续 16:9 之间留一点呼吸 */
+.tjp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tjp-stack + .tjp-more {
+  margin-top: 14px;
+}
+
+.tjp-rest--after {
+  margin-top: 10px;
+}
+
+
+/* ── 暗色：文字海报再压深一档 ───────────────────────────────────────
+   暗色下 --m-tone-*-fg 本身就偏亮，向黑混合后仍偏浅；白字与暖粉底色对比不足。
+   这里只压「色板层」亮度，不影响正文与角标。 */
+html.dark .tjp-plate,
+html.dark .tjp-empty-plate {
+  filter: brightness(0.74) saturate(1.06);
+}

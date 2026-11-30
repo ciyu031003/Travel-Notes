@@ -3,23 +3,27 @@
 import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { MapPin, Calendar, ArrowRight, Image as ImageIcon, WifiOff, CloudOff, Plus, Search } from 'lucide-react'
-import { formatDate } from '@/lib/utils'
+import { MapPin, Image as ImageIcon, WifiOff, Plus, Search } from 'lucide-react'
 import { Button } from '@/components/mobile/Button'
 import { openNewTravel } from '@/lib/mobile/new-travel'
 import { findProvinceByLocation } from '@/lib/province-map'
 import { findCityByName, type City } from '@/data/cities'
-import { travelDetailHref } from '@/lib/routes'
 import MobileProvinceDrawer from '@/components/china-map/MobileProvinceDrawer'
 import { PullToRefresh } from '@/components/mobile/PullToRefresh'
 import { Skeleton, SkeletonCard } from '@/components/mobile/Skeleton'
 import { EmptyState } from '@/components/mobile/EmptyState'
-import { Stagger } from '@/components/mobile/Stagger'
 import { Icon } from '@/components/mobile/Icon'
 import { SegmentedControl } from '@/components/mobile/SegmentedControl'
-import RemoteImage from '@/components/mobile/RemoteImage'
+import TravelJourneyPoster, {
+  TravelJourneyEmpty,
+  TravelJourneyMoreEntry,
+  TravelJourneyRestList,
+} from '@/components/travel/TravelJourneyPoster'
 // E2：地图懒挂载壳（首帧只出等高骨架，正文画完后的空闲/触达才下载 geo chunk）
 import TravelMapLazy from '@/components/travel/TravelMapLazy'
+
+/** 海报区只展示最近几段；其余收进「更多旅途」入口（取数不变，只限量展示） */
+const POSTER_LIMIT = 3
 
 interface PostMeta {
   slug: string
@@ -57,6 +61,8 @@ export default function TravelMobileClient({
    * 归类口径沿用卡片上原本就在用的状态标：confirmed === false → 进行中，其余 → 已归档。
    */
   const [journeyFilter, setJourneyFilter] = useState<'all' | 'active' | 'done'>('all')
+  /** 「更多旅途」是否展开（其余旅程收在入口里，默认收起） */
+  const [expanded, setExpanded] = useState(false)
 
   const postsByProvince = useMemo(() => {
     const map = new Map<string, PostMeta[]>()
@@ -196,7 +202,10 @@ export default function TravelMobileClient({
         <section className="px-4 pt-6">
           <SegmentedControl
             value={journeyFilter}
-            onChange={setJourneyFilter}
+            onChange={(v) => {
+              setJourneyFilter(v)
+              setExpanded(false)
+            }}
             options={[
               { value: 'all', label: `全部 ${posts.length}` },
               { value: 'active', label: `进行中 ${activeCount}` },
@@ -205,100 +214,70 @@ export default function TravelMobileClient({
           />
         </section>
 
-        {/* 最近旅行：移动端纵向海报流 */}
-        <section className="px-4 pt-7">
-          <div className="m-section-title">
-            <span>最近旅途</span>
-            <span className="text-xs text-[var(--m-muted)]">共 {visiblePosts.length} 篇</span>
+        {/*
+          最近旅途 · 电影沉浸海报（C · 2026-12-01）。
+          旧版是 18 张「左图右文」横条卡一路排下去：标题被 96px 缩略图挤成一行，
+          整页读起来像报表。现在只放最近 3 段，做成影院海报（首张 4:5 竖版 +
+          其后 16:9 剧照，封面全幅、底部渐变、衬线大标题、视差/悬停 tilt），
+          其余收进「更多旅途 →」入口，按需展开成紧凑行 —— 取数逻辑一行没动。
+        */}
+        <section className="px-4 pt-7 tjp-section" data-testid="travel-journey-section">
+          <div className="tjp-section-head">
+            <div className="min-w-0">
+              <p className="tjp-section-kicker">Journeys</p>
+              <h2 className="tjp-section-title">最近旅途</h2>
+            </div>
+            <span className="tjp-section-count">共 {visiblePosts.length} 段</span>
           </div>
 
           {posts.length === 0 ? (
-            <div className="m-card px-5 py-10 text-center">
-              <Icon icon={MapPin} size="lg" tone="faint" className="mx-auto" />
-              <p className="mt-3 text-sm text-[var(--m-muted)]">还没有旅行记录</p>
-              <Button onClick={handleRecord} className="mt-5">
-                记录第一次旅行
-              </Button>
-            </div>
+            <TravelJourneyEmpty
+              title="还没有旅行记录"
+              description="把第一次出发写下来，它会成为这本旅程手帖的第一页。"
+              actionLabel="记录第一次旅行"
+              onAction={handleRecord}
+              showCreateIcon
+            />
           ) : visiblePosts.length === 0 ? (
-            <div className="m-card px-5 py-10 text-center">
-              <Icon icon={MapPin} size="lg" tone="faint" className="mx-auto" />
-              <p className="mt-3 text-sm text-[var(--m-muted)]">
-                {journeyFilter === 'active' ? '还没有进行中的旅程' : '还没有已归档的旅程'}
-              </p>
-              <Button
-                onClick={() => (journeyFilter === 'active' ? handleRecord() : setJourneyFilter('all'))}
-                className="mt-5"
-              >
-                {journeyFilter === 'active' ? '开始一段新旅程' : '查看全部旅程'}
-              </Button>
-            </div>
+            <TravelJourneyEmpty
+              title={journeyFilter === 'active' ? '还没有进行中的旅程' : '还没有已归档的旅程'}
+              description={
+                journeyFilter === 'active'
+                  ? '下一段旅程，从「新建」开始。'
+                  : '完成一段旅程并归档后，它会出现在这里。'
+              }
+              actionLabel={journeyFilter === 'active' ? '开始一段新旅程' : '查看全部旅程'}
+              onAction={() => (journeyFilter === 'active' ? handleRecord() : setJourneyFilter('all'))}
+              showCreateIcon={journeyFilter === 'active'}
+            />
           ) : (
-            <Stagger className="space-y-3" delayBase={120} step={40}>
-              {visiblePosts.map((post) => {
-                const cover = post.cover || post.images?.[0]
-                return (
-                  <article key={post.slug} className="m-enter m2-card overflow-hidden">
-                    <Link href={travelDetailHref(post.slug)} className="m2-trip-row">
-                      <span className="m2-trip-thumb">
-                        {cover ? (
-                          /*
-                           * 列表缩略图改走三级变体（-thumbnail 480px）：
-                           * 原图单张 8–10MB，0.8Mbps 下一张就要 80s+；变体约 30–60KB。
-                           * 旧图没有变体时 RemoteImage 会 onError 逐级回退到原图，功能不坏。
-                           */
-                          <RemoteImage
-                            src={cover}
-                            alt={post.title}
-                            variant="thumbnail"
-                            width={96}
-                            height={102}
-                            fill
-                          />
-                        ) : (
-                          <span className="flex h-full items-center justify-center">
-                            <Icon icon={MapPin} size="md" tone="faint" />
-                          </span>
-                        )}
-                        {post.localOnly && (
-                          <span className="absolute inset-x-1 top-1 inline-flex items-center justify-center gap-1 rounded-full bg-black/45 px-1.5 py-1 text-[10px] font-medium text-white backdrop-blur-md">
-                            <Icon icon={CloudOff} size="sm" />
-                            待同步
-                          </span>
-                        )}
-                      </span>
+            <>
+              <div className="tjp-stack">
+                {visiblePosts.slice(0, POSTER_LIMIT).map((post, i) => (
+                  <TravelJourneyPoster
+                    key={post.slug}
+                    post={post}
+                    index={i}
+                    featured={i === 0}
+                  />
+                ))}
+              </div>
 
-                      <span className="min-w-0 flex-1 py-1">
-                        <span className="flex items-center gap-2">
-                          <span className={post.confirmed === false ? 'm2-pill m2-pill-honey' : 'm2-pill m2-pill-pink'}>
-                            {post.confirmed === false ? '进行中' : '已归档'}
-                          </span>
-                          {post.location && (
-                            <span className="truncate text-[11px] text-[var(--m-faint)]">{post.location}</span>
-                          )}
-                        </span>
-                        <span className="mt-2 block truncate text-[16px] font-bold leading-snug text-[var(--m-text)]">
-                          {post.title}
-                        </span>
-                        <span className="mt-1 flex items-center gap-1 text-[11px] text-[var(--m-faint)]">
-                          <Icon icon={Calendar} size="sm" />
-                          {formatDate(post.date)}
-                        </span>
-                        {post.description && (
-                          <span className="mt-1.5 line-clamp-1 block text-[11px] text-[var(--m-muted)]">
-                            {post.description}
-                          </span>
-                        )}
-                        <span className="mt-2 block text-[11px] font-semibold text-[var(--m-accent-strong)]">
-                          打开旅行档案
-                          <Icon icon={ArrowRight} size="sm" className="ml-1 inline align-[-2px]" />
-                        </span>
-                      </span>
-                    </Link>
-                  </article>
-                )
-              })}
-            </Stagger>
+              {visiblePosts.length > POSTER_LIMIT && (
+                <TravelJourneyMoreEntry
+                  expanded={expanded}
+                  hiddenCount={visiblePosts.length - POSTER_LIMIT}
+                  onToggle={() => setExpanded((v) => !v)}
+                />
+              )}
+
+              {expanded && (
+                <TravelJourneyRestList
+                  posts={visiblePosts.slice(POSTER_LIMIT)}
+                  className="tjp-rest--after"
+                />
+              )}
+            </>
           )}
         </section>
 

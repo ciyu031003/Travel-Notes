@@ -26,7 +26,7 @@ import {
   type FeedCachePost,
   type FeedCacheSnapshot,
 } from '@/lib/modules/offline/social-feed-cache'
-import { SegmentedControl } from '@/components/mobile/SegmentedControl'
+import TravelCircleFilterBar from '@/components/social/TravelCircleFilterBar'
 import { PullToRefresh } from '@/components/mobile/PullToRefresh'
 import { EmptyState } from '@/components/mobile/EmptyState'
 import { Skeleton, SkeletonCard } from '@/components/mobile/Skeleton'
@@ -37,38 +37,6 @@ import { MobilePageShell } from '@/components/mobile/MobilePageShell'
 import ErrorBoundary from '@/components/ErrorBoundary'
 import { Virtuoso } from 'react-virtuoso'
 
-const TABS = [
-  { key: 'recommended', label: '推荐' },
-  { key: 'latest', label: '最新' },
-  { key: 'hot', label: '热门' },
-]
-
-/**
- * 两大来源（2026-11-27 用户要求）：
- *   · 全部用户 —— 全站公开的旅行文章/记录（latest / recommended / hot 三种排序）
- *   · 我关注的 —— 只看自己关注的人发布的（API 的 tab=following）
- * 之前「关注」只是四个排序 tab 之一，容易和「最新」混淆；现在提成一级切换。
- */
-const SCOPES = [
-  { key: 'all', label: '全部用户' },
-  { key: 'following', label: '我关注的' },
-] as const
-
-/**
- * 同行关系筛选 —— **真实筛选**（travelType 透传到 /api/social/posts）。
- * 此前这里是「海边/周末旅行/摄影」等话题 chips，但 activeTheme 从未接入任何
- * 取数逻辑，点了没有任何效果（误导用户的假 UI，违反规范「Clear」原则）。
- * 现改为按 Travel.travelType 筛选，空 key = 全部。
- */
-const TYPE_FILTERS: Array<{ key: string; label: string }> = [
-  { key: '', label: '全部' },
-  { key: 'ALONE', label: '独旅' },
-  { key: 'COUPLE', label: '与TA' },
-  { key: 'FAMILY', label: '与家人' },
-  { key: 'FRIENDS', label: '与朋友' },
-  { key: 'BFF', label: '与闺蜜' },
-  { key: 'GROUP', label: '结伴' },
-]
 const FRAMES = ['portrait', 'landscape', 'square', 'wide', 'portrait', 'landscape'] as const
 
 /** 每页条数（与 API pageSize 一致；缓存也按这个粒度合并） */
@@ -956,77 +924,22 @@ export default function TravelCircleFeed() {
           </div>
         )}
 
-        {/* 内容来源：全部用户 / 我关注的 */}
-        <div className="mb-3 md:hidden">
-          <SegmentedControl
-            value={scope}
-            options={SCOPES.map((s) => ({ value: s.key, label: s.label }))}
-            onChange={(v) => switchScope(v as 'all' | 'following')}
-          />
-        </div>
-
-        {scope === 'all' && (
-          <div className="mb-4 md:hidden">
-            <SegmentedControl
-              value={tab}
-              options={TABS.map((t) => ({ value: t.key, label: t.label }))}
-              onChange={switchTab}
-            />
-          </div>
-        )}
-
-        <div className="m-safe-inset-top-10 sticky z-20 mb-3 -mx-4 hidden gap-2 px-4 pb-1 pt-1 backdrop-blur-sm md:flex">
-          {SCOPES.map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => switchScope(s.key)}
-              aria-pressed={scope === s.key}
-              className={cn(
-                'shrink-0 rounded-full px-5 py-2 text-sm font-semibold transition active:scale-95',
-                scope === s.key
-                  ? 'bg-[var(--ui-social-accent)] text-[var(--ui-social-on-accent)] shadow-[0_8px_18px_-8px_var(--ui-social-accent)]'
-                  : 'bg-[var(--ui-social-surface)] text-[var(--ui-social-muted)] ring-1 ring-[var(--ui-social-line)] hover:text-[var(--ui-social-text)]',
-              )}
-            >
-              {s.label}
-            </button>
-          ))}
-        </div>
-
-        {scope === 'all' && (
-        <div className="m-safe-inset-top-10 sticky z-20 mb-4 -mx-4 hidden gap-2 overflow-x-auto px-4 pb-2 pt-1 backdrop-blur-sm md:flex [mask-image:linear-gradient(to_right,transparent,black_8px,black_calc(100%-8px),transparent)]">
-          {TABS.map((t) => (
-            <button key={t.key} type="button" onClick={() => switchTab(t.key)}
-              className={cn('shrink-0 rounded-full px-4 py-2 text-sm transition active:scale-95',
-                tab === t.key ? 'bg-[var(--ui-social-accent)] text-[var(--ui-social-on-accent)] shadow-[0_8px_18px_-8px_var(--ui-social-accent)]' : 'bg-[var(--ui-social-surface)] text-[var(--ui-social-muted)] ring-1 ring-[var(--ui-social-line)] hover:text-[var(--ui-social-text)]')}>
-              {t.label}
-            </button>
-          ))}
-        </div>
-        )}
-
         {/*
-          同行关系筛选（C1 精修）：替换早期纯装饰的话题 chips —— 那排「海边/周末旅行」
-          从未接入取数逻辑，点了没有任何效果。现在按 Travel.travelType 真实筛选，
-          且 chips 样式统一走 m-chip token（不再裸写 border/ring）。
+          顶部筛选坞（C · 2026-12-01 高保真重做）。
+          旧版是「两块源控 + 一排 chips」平铺，来源/排序/分类的层级一样重，滚动时整块消失。
+          现在三级结构（一级来源 → 二级排序 → 三级同行关系）由 TravelCircleFilterBar 统一承载：
+          吸顶浮层、滑块/药丸切换动效、横滑两侧渐隐、reduce-motion 兜底都在组件内。
+          取数语义不变：scope → tab（all=latest/recommended/hot，following=tab=following），
+          travelType 原样透传。桌面（md+）组件自己切成一行式布局。
         */}
-        <div className="mb-5 flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {TYPE_FILTERS.map((filter) => {
-            const active = activeType === filter.key
-            return (
-              <button
-                key={filter.key || 'all'}
-                type="button"
-                onClick={() => changeType(filter.key)}
-                aria-pressed={active}
-                className={cn('m-chip min-h-[44px] shrink-0 px-4', active && 'm-chip-active')}
-              >
-                {filter.label}
-              </button>
-            )
-          })}
-        </div>
+        <TravelCircleFilterBar
+          scope={scope}
+          sort={tab}
+          travelType={activeType}
+          onScopeChange={switchScope}
+          onSortChange={switchTab}
+          onTypeChange={changeType}
+        />
 
         {/* 访客提示：能看，但互动要登录 —— 先说清楚，而不是让用户点了才发现 */}
         {!authChecked ? null : !loggedIn ? (

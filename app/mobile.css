@@ -148,6 +148,20 @@
   min-height: 100dvh;
   overflow-x: hidden;
 }
+
+/*
+  吸顶修复（2026-12-01 · C）：
+  overflow-x: hidden 会让 overflow-y 隐式变成 auto —— 页面容器因此成为
+  **滚动容器**（哪怕它自己从不滚动），其内部所有 position: sticky 都会被
+  clamp 在这层盒子里，贴不住视口顶（旅行圈筛选坞实测：滚 820px 后 top:-699）。
+  overflow-x: clip 只裁剪、不建立滚动容器，是这条问题的正解；
+  老内核（Safari < 16）不支持时自动回落到上面的 hidden，行为与之前一致。
+*/
+@supports (overflow-x: clip) {
+  .m-mobile-page {
+    overflow-x: clip;
+  }
+}
 .m-bottom-nav-safe {
   padding-bottom: calc(var(--m-tab-h) + max(28px, env(safe-area-inset-bottom)));
 }
@@ -407,27 +421,9 @@ html.low-end .m-glass-thick {
   animation-delay: var(--m-delay, 0ms);
 }
 
-/* ── 右半屏抽屉（SideDrawer）─────────────────────────────────────────
-   从右侧滑出、占半屏，露出背景页表达"这是当前页的附属操作"。
-   进出场与拖拽由组件内 motion（AnimatePresence + drag="x"）接管，
-   prefers-reduced-motion 下由 MotionConfig reducedMotion="user" 降级。 */
-.m-drawer-backdrop {
-  position: absolute;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.4);
-}
-.m-drawer-panel {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  right: 0;
-  display: flex;
-  width: min(82vw, 340px);
-  flex-direction: column;
-  background: var(--m-surface-solid);
-  border-left: 0.5px solid var(--m-line-strong);
-  box-shadow: var(--m-elev-3);
-}
+/* 右半屏抽屉（.m-drawer-panel / .m-drawer-backdrop）已随「我的」页
+   E · 精简（2026-12-01）整体移除：入口改为页面内列表，不再需要浮层抽屉。
+   若后续新增侧滑浮层，请复用 BottomSheet / Modal 的层级与焦点陷阱实现。 */
 
 @keyframes m-tab-pop {
   0%   { transform: translateY(2px) scale(0.6); opacity: 0; }
@@ -1449,7 +1445,7 @@ html.dark .m-toast {
   .m-pressable, .m-seg-thumb, .m-switch, .m-switch-knob, .m-sheet, .m-sheet-backdrop,
   .m-skeleton::after, .m-ptr-spin, .m-action-item, .m-page-fade, .m-page-push, .m-page-pop, .m-pop,
   .m-btn, .m-btn-spinner, .m-check, .m-check-path, .m-choice, .m-card-pressable,
-  .m-seg-item, .m-switch-bare, .m-drawer-panel, .m-drawer-backdrop,
+  .m-seg-item, .m-switch-bare,
   .m-loader-dot, .m-loader-ring, .m-loader-ripple::before, .m-loader-ripple::after,
   .m-collapser, .m-space-collapser, .m-img-fade,
   .m-tab-active-dot, .m-toast-bar, .m-chip, .m-card, .m-sheet-up, .m-fade-in,

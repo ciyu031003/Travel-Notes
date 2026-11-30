@@ -1,0 +1,357 @@
+/* ==========================================================================
+   旅行圈筛选坞（C · 2026-12-01 高保真重做）
+   --------------------------------------------------------------------------
+   三级结构：一级来源（胶囊滑块）→ 二级排序（文字 tab + 药丸）→ 三级同行关系（横滑 chips）。
+   颜色只消费 --ui-social-* 语义层（亮/暗自动跟随），动效只消费 --motion-* token；
+   组件侧（tsx）不写裸色/渐变，玻璃与渐变都在这一层。
+
+   吸顶说明：.tcf-dock 必须是页面内容容器的直接子节点（组件用 fragment 返回），
+   否则 sticky 会被"只有坞高"的父盒子 clamp 住，贴不住顶。
+   ========================================================================== */
+
+/* 吸顶哨兵：1px，用来判断坞是否已贴顶（不占布局高度） */
+.tcf-sentinel {
+  height: 1px;
+  margin-bottom: -1px;
+  pointer-events: none;
+}
+
+.tcf-dock {
+  --tcf-panel-bg: color-mix(in srgb, var(--ui-social-surface-90) 96%, transparent);
+  --tcf-panel-sheen: color-mix(in srgb, var(--ui-social-surface) 58%, transparent);
+  --tcf-track-bg: color-mix(in srgb, var(--ui-social-surface-50) 76%, transparent);
+  --tcf-track-inset: color-mix(in srgb, var(--ui-social-text) 9%, transparent);
+  --tcf-chip-bg: color-mix(in srgb, var(--ui-social-surface-60) 72%, transparent);
+  --tcf-accent-glow: color-mix(in srgb, var(--ui-social-accent) 30%, transparent);
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 30;
+  margin-bottom: 14px;
+  padding: 4px 0 6px;
+  transition: background-image var(--motion-base) var(--motion-ease-standard);
+}
+
+/* 贴顶后，坞顶与视口之间不再露出滚动内容：铺一层页面底色渐隐 */
+.tcf-dock[data-stuck='1'] {
+  background-image: linear-gradient(to bottom, var(--ui-social-bg) 56%, transparent 100%);
+}
+
+.tcf-panel {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 11px 10px;
+  border-radius: 22px;
+  background-color: var(--tcf-panel-bg);
+  background-image: linear-gradient(
+    158deg,
+    var(--tcf-panel-sheen) 0%,
+    transparent 44%,
+    transparent 100%
+  );
+  border: 1px solid var(--ui-social-line-strong);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-social-surface) 70%, transparent),
+    0 4px 14px -12px var(--tcf-track-inset);
+  backdrop-filter: blur(22px) saturate(170%);
+  -webkit-backdrop-filter: blur(22px) saturate(170%);
+  transition:
+    box-shadow var(--motion-base) var(--motion-ease-standard),
+    border-color var(--motion-base) var(--motion-ease-standard);
+}
+
+/* 贴顶：浮起来（投影 + 描边加深），让「这是浮层」一眼可见 */
+.tcf-dock[data-stuck='1'] .tcf-panel {
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--ui-social-surface) 70%, transparent),
+    0 18px 36px -26px var(--tcf-accent-glow);
+}
+
+/* ── ① 一级来源：胶囊滑块 ─────────────────────────────────────────────── */
+.tcf-source {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  border-radius: 999px;
+  background-color: var(--tcf-track-bg);
+  box-shadow: inset 0 1px 3px var(--tcf-track-inset), inset 0 0 0 1px var(--ui-social-line);
+}
+
+.tcf-source-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  border-radius: 999px;
+  background-image: linear-gradient(150deg, var(--ui-social-accent) 0%, var(--ui-social-accent-strong) 100%);
+  box-shadow:
+    0 6px 16px -9px var(--tcf-accent-glow),
+    inset 0 1px 0 color-mix(in srgb, var(--ui-social-surface) 46%, transparent);
+  will-change: transform;
+}
+
+.tcf-source-item {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  color: var(--ui-social-muted);
+  transition: color var(--motion-base) var(--motion-ease-standard);
+}
+
+.tcf-source-item.is-active {
+  color: var(--ui-social-on-accent);
+}
+
+.tcf-source-item .m-icon {
+  opacity: 0.72;
+  transition: opacity var(--motion-base) var(--motion-ease-standard);
+}
+
+.tcf-source-item.is-active .m-icon {
+  opacity: 1;
+}
+
+.tcf-source-item:active {
+  opacity: 0.86;
+}
+
+.tcf-source-label {
+  white-space: nowrap;
+}
+
+/* ── ② 二级排序：文字 tab + layoutId 药丸 ─────────────────────────────── */
+.tcf-sort-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 30px;
+  padding-inline: 2px;
+}
+
+.tcf-sort-caption {
+  flex: none;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.14em;
+  color: var(--ui-social-faint);
+}
+
+.tcf-sort {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.tcf-sort-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-social-muted);
+  transition: color var(--motion-base) var(--motion-ease-standard);
+}
+
+.tcf-sort-item.is-active {
+  color: var(--ui-social-text);
+}
+
+.tcf-sort-pill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 999px;
+  /* 亮色下是白药丸、暗色下比面板略亮一档 —— 两级都用 surface 实色 + 描边区分 */
+  background-color: color-mix(in srgb, var(--ui-social-surface) 96%, transparent);
+  box-shadow:
+    inset 0 0 0 1px var(--ui-social-line-strong),
+    0 2px 8px -5px var(--tcf-track-inset);
+}
+
+.tcf-sort-label {
+  position: relative;
+  z-index: 1;
+  white-space: nowrap;
+}
+
+.tcf-sort-note {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-social-muted);
+  letter-spacing: 0.01em;
+}
+
+/* ── ③ 三级分类：横滑 chips + 两侧渐隐 ───────────────────────────────── */
+.tcf-strip-wrap {
+  --tcf-fade-l: 0px;
+  --tcf-fade-r: 0px;
+  position: relative;
+  min-width: 0;
+}
+
+.tcf-strip {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  padding: 1px 2px 2px;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  -webkit-overflow-scrolling: touch;
+  scroll-snap-type: x proximity;
+  /* 两侧渐隐：滚动到边时对应一侧 fade 归零（data-edge-* 由组件挂在 wrap 上） */
+  mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    black var(--tcf-fade-l),
+    black calc(100% - var(--tcf-fade-r)),
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent 0,
+    black var(--tcf-fade-l),
+    black calc(100% - var(--tcf-fade-r)),
+    transparent 100%
+  );
+}
+
+.tcf-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.tcf-strip-wrap[data-edge-start='0'] {
+  --tcf-fade-l: 26px;
+}
+
+.tcf-strip-wrap[data-edge-end='0'] {
+  --tcf-fade-r: 26px;
+}
+
+.tcf-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ui-social-muted);
+  background-color: var(--tcf-chip-bg);
+  box-shadow: inset 0 0 0 1px var(--ui-social-line);
+  scroll-snap-align: start;
+  transition:
+    background-color var(--motion-base) var(--motion-ease-standard),
+    color var(--motion-base) var(--motion-ease-standard),
+    box-shadow var(--motion-base) var(--motion-ease-standard),
+    transform var(--motion-fast) var(--motion-ease-out);
+}
+
+.tcf-chip .m-icon {
+  opacity: 0.7;
+  transition: opacity var(--motion-base) var(--motion-ease-standard);
+}
+
+.tcf-chip.is-active {
+  color: var(--ui-social-on-accent);
+  background-image: linear-gradient(150deg, var(--ui-social-accent) 0%, var(--ui-social-accent-strong) 100%);
+  box-shadow:
+    0 8px 18px -12px var(--tcf-accent-glow),
+    inset 0 1px 0 color-mix(in srgb, var(--ui-social-surface) 42%, transparent);
+}
+
+.tcf-chip.is-active .m-icon {
+  opacity: 1;
+}
+
+.tcf-chip:active {
+  transform: scale(0.96);
+}
+
+/* 焦点环：键盘用户要看得见选中位置（与 SegmentedControl 的口径一致） */
+.tcf-source-item:focus-visible,
+.tcf-sort-item:focus-visible,
+.tcf-chip:focus-visible {
+  outline: 2px solid var(--ui-social-accent);
+  outline-offset: 2px;
+}
+
+/* ── 桌面：一行式筛选条（来源｜排序｜分类横带） ───────────────────────── */
+@media (min-width: 768px) {
+  .tcf-dock {
+    margin-bottom: 18px;
+    padding-top: 10px;
+  }
+
+  .tcf-panel {
+    flex-direction: row;
+    align-items: center;
+    gap: 16px;
+    padding: 8px 14px;
+    border-radius: 20px;
+  }
+
+  .tcf-source {
+    flex: 0 0 252px;
+  }
+
+  .tcf-sort-row {
+    flex: 0 0 auto;
+    gap: 0;
+    padding-inline-start: 16px;
+    border-inline-start: 1px solid var(--ui-social-line);
+  }
+
+  .tcf-sort-caption {
+    display: none;
+  }
+
+  .tcf-strip-wrap {
+    flex: 1 1 auto;
+  }
+
+  .tcf-strip {
+    padding-bottom: 1px;
+  }
+}
+
+/* ── 降低动态：位移/弹簧/缩放全部归零（只保留状态切换本身） ───────────── */
+@media (prefers-reduced-motion: reduce) {
+  .tcf-dock,
+  .tcf-panel,
+  .tcf-source-thumb,
+  .tcf-source-item,
+  .tcf-source-item .m-icon,
+  .tcf-sort-item,
+  .tcf-chip,
+  .tcf-chip .m-icon {
+    transition-duration: 0.01ms;
+  }
+
+  .tcf-source-thumb {
+    will-change: auto;
+  }
+
+  .tcf-chip:active {
+    transform: none;
+  }
+}
