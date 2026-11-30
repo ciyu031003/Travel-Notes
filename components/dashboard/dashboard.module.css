@@ -1,0 +1,283 @@
+/* ==========================================================================
+   数据看板 · 明媚阳光（/dashboard）
+   --------------------------------------------------------------------------
+   取形参考（不引库、不新增依赖）：
+     · BoardUI 免费模板「stat-cards」：KPI 卡的「标签 / 大数字 / 底部内嵌条」层级，
+       以及 delta pill（涨跌胶囊）—— https://www.boardui.com/components/stat-cards
+     · BoardUI 免费模板「revenue-chart-card」：count-up 标题 + 逐月悬停读数 +
+       选中月高亮 + 「上一周期」对比 —— https://www.boardui.com/components/revenue-chart-card
+     · BoardUI Pro「contributions-card」的 Less→More 热力格与其图例排布
+       （仅取形，未安装源码）—— https://www.boardui.com/components/contributions-card
+     · BoardUI Pro「bar-list-card」：排名行 + 行内占比条垫在文字下方
+       （仅取形）—— https://www.boardui.com/components/bar-list-card
+     · shadcn registry · chart 系列的坐标轴/网格处理（chart-bar-demo / chart-area-axes /
+       chart-pie-donut），同样只取结构—— https://ui.shadcn.com/charts
+   本仓已有的 .lg-card 玻璃、m2-* 卡片、--motion-* 动效 token 全部直接复用。
+
+   约定：本文件只写 token（--m-* / --lg-* / --motion-*），不写裸 hex / rgba；
+   亮暗两套由 token 自动切换；动效统一走 motion-tokens 的三档时长 + 两条缓动。
+   ========================================================================== */
+
+/* ── Hero 玻璃卡 ───────────────────────────────────────────────────────────
+   与全局 .lg-card 同一套 --lg-* 玻璃 token。之所以在模块内落地一份：需要
+   overflow: hidden 裁掉顶部阳光，而 .lg-card > * 的定位规则会与绝对定位的
+   装饰层冲突（模块选择器优先级可控），因此不复用那个类、只复用 token。 */
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 26px;
+  background-image: linear-gradient(
+    158deg,
+    var(--lg-tint-a) 0%,
+    var(--lg-tint-b) 62%,
+    var(--lg-tint-deep) 100%
+  );
+  border: 1px solid var(--lg-rim);
+  box-shadow: var(--lg-shadow-near), var(--lg-shadow-far), var(--lg-inner);
+  backdrop-filter: blur(22px) saturate(180%);
+}
+
+/* 顶部两团暖光（蜜黄 + 樱粉）从卡外扫进来：午后窗光的感觉 */
+.heroSun {
+  position: absolute;
+  inset: -64% -24% auto;
+  height: 230px;
+  pointer-events: none;
+  background-image:
+    radial-gradient(46% 100% at 16% 0%, var(--m-tone-sun-bg) 0%, transparent 72%),
+    radial-gradient(40% 94% at 84% 4%, var(--m-tone-blush-bg) 0%, transparent 74%);
+  opacity: 0.9;
+}
+
+.hero > * {
+  position: relative;
+  z-index: 1;
+}
+/* 装饰层要压在内容之下、且保持绝对定位（优先级高于 .hero > *） */
+.hero > .heroSun {
+  position: absolute;
+  z-index: 0;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .hero {
+    backdrop-filter: none;
+    background-image: none;
+    background-color: var(--m-surface-solid);
+  }
+}
+
+/* ── 概览大数字（衬线 + 等宽数字，切数不抖动）───────────────────────────── */
+.kpiValue {
+  font-family: var(--ui-art-serif);
+  font-size: 32px;
+  line-height: 1;
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--m-text);
+}
+.kpiUnit {
+  margin-inline-start: 2px;
+  font-family: var(--ui-art-serif);
+  font-size: 13px;
+  color: var(--m-muted);
+}
+
+/* 概览里的宽条小格（照片 / 花费） */
+.tile {
+  border-radius: 14px;
+  background-color: var(--m-surface-2);
+  border: 1px solid var(--m-line);
+}
+
+/* ── 月度柱状图（纯 CSS，12 列）──────────────────────────────────────────── */
+.chart {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.colTrack {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  height: 108px;
+  width: 100%;
+  border-radius: 8px;
+  transition: background-color var(--motion-base) var(--motion-ease-standard);
+}
+.col[data-active='true'] .colTrack {
+  background-color: var(--m-surface-2);
+}
+
+.bar {
+  width: 100%;
+  height: var(--bar-height, 0%);
+  border-radius: 6px 6px 3px 3px;
+  background-color: var(--bar-color, var(--m-accent));
+  transform: scaleY(0);
+  transform-origin: bottom center;
+  transition:
+    transform var(--motion-slow) var(--motion-ease-out),
+    height var(--motion-slow) var(--motion-ease-out),
+    background-color var(--motion-base) var(--motion-ease-standard);
+  transition-delay: var(--bar-delay, 0ms);
+}
+.isIn .bar {
+  transform: scaleY(1);
+}
+
+/* 0 值：只留一根细基线，不画假柱子 */
+.barEmpty {
+  width: 100%;
+  height: 3px;
+  border-radius: 999px;
+  background-color: var(--m-line-strong);
+}
+
+.colLabel {
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+  white-space: nowrap;
+  color: var(--m-faint);
+}
+.colLabelActive {
+  color: var(--m-accent-strong);
+  font-weight: 700;
+}
+
+/* ── 年度热力格（Less → More）────────────────────────────────────────────── */
+.heat {
+  display: grid;
+  grid-template-columns: 30px repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  align-items: center;
+}
+.heatMonth {
+  font-size: 11px;
+  line-height: 14px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--m-faint);
+}
+.heatYear {
+  font-size: 11px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--m-faint);
+}
+.heatCell {
+  aspect-ratio: 1 / 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background-color: var(--m-surface-2);
+  transition: background-color var(--motion-base) var(--motion-ease-standard);
+}
+.heatCell[data-level='1'] {
+  background-color: color-mix(in srgb, var(--m-tone-accent-fg) 18%, var(--m-surface-2));
+}
+.heatCell[data-level='2'] {
+  background-color: color-mix(in srgb, var(--m-tone-accent-fg) 38%, var(--m-surface-2));
+}
+.heatCell[data-level='3'] {
+  background-color: color-mix(in srgb, var(--m-tone-accent-fg) 62%, var(--m-surface-2));
+}
+.heatCell[data-level='4'] {
+  background-color: var(--m-tone-accent-fg);
+}
+.heatLegendCell {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background-color: var(--m-surface-2);
+}
+.heatLegendCell[data-level='1'] {
+  background-color: color-mix(in srgb, var(--m-tone-accent-fg) 18%, var(--m-surface-2));
+}
+.heatLegendCell[data-level='2'] {
+  background-color: color-mix(in srgb, var(--m-tone-accent-fg) 38%, var(--m-surface-2));
+}
+.heatLegendCell[data-level='3'] {
+  background-color: color-mix(in srgb, var(--m-tone-accent-fg) 62%, var(--m-surface-2));
+}
+.heatLegendCell[data-level='4'] {
+  background-color: var(--m-tone-accent-fg);
+}
+
+/* ── 城市分布：排名行 + 行内占比条（条在文字下方）──────────────────────── */
+.shareRow {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background-color: var(--m-surface-2);
+}
+.shareFill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-radius: 12px;
+  /* 浅色底上 tone-bg 与行底色太接近，改用 tone-fg 低比例混色 → 亮/暗都读得出占比 */
+  background-color: color-mix(in srgb, var(--share-fg, var(--m-accent)) 16%, var(--m-surface-solid));
+  transform: scaleX(0);
+  transform-origin: left center;
+}
+.isIn .shareFill {
+  transform: scaleX(1);
+  transition: transform var(--motion-slow) var(--motion-ease-out);
+}
+
+/* ── 旅行类型环形图（纯 SVG）────────────────────────────────────────────── */
+.donutWrap {
+  opacity: 0;
+  animation: donutIn var(--motion-slow) var(--motion-ease-out) forwards;
+}
+@keyframes donutIn {
+  from {
+    opacity: 0;
+    transform: scale(0.94) rotate(-6deg);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* ── reduced-motion：所有位移动画退化为静态 ─────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .bar,
+  .isIn .bar,
+  .isIn .shareFill {
+    transition: none;
+    transform: none;
+  }
+  .bar {
+    height: var(--bar-height, 0%);
+  }
+  .shareFill {
+    transform: none;
+  }
+  .colTrack,
+  .heatCell {
+    transition: none;
+  }
+  .donutWrap {
+    animation: none;
+    opacity: 1;
+  }
+}
