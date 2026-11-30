@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '旅行计划升级：沉浸式新建页（隐藏Tab/CTA顶替底栏）、计划页安全区修复、规划引擎按天生成骨架、天切换+时间轴块编辑器、Yjs实时协同（双光标/在线状态/离线编辑）、一键转完整旅行记录并公开到旅行圈',
+    changelog: process.env.APP_CHANGELOG || '计划模块收尾（旧计划生成骨架/块照片上传/跨天排序归一/暗色转换卡）+ 日期选择器支持点年/月快跳 + 票据调整票面抽屉遮罩加深；修复实时物化 null 花销写成 0 导致的 409',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
