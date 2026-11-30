@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '计划模块收尾（旧计划生成骨架/块照片上传/跨天排序归一/暗色转换卡）+ 日期选择器支持点年/月快跳 + 票据调整票面抽屉遮罩加深；修复实时物化 null 花销写成 0 导致的 409',
+    changelog: process.env.APP_CHANGELOG || '重要修复：空间→计划二次进入失败、相册密码锁打不开；计划补全预算/交通/票务；碎碎念绑空间+点赞留言；旅行圈筛选与旅程海报重做；数据看板焕新；首页入口合一、我的页精简',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
