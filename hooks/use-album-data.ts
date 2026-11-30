@@ -131,7 +131,8 @@ export function useAlbumData(opts: { enabled?: boolean } = {}): AlbumDataState {
 
   const refresh = useCallback(async () => {
     try {
-      const res = await fetch(apiUrl('/api/album'))
+      // 相册由 album_token Cookie 自守卫：App 原生壳是跨源请求，必须显式带上凭据
+      const res = await fetch(apiUrl('/api/album'), { credentials: 'include' })
       if (res.ok) {
         const data = await res.json()
         const nextCities: AlbumCity[] = data.cities || []

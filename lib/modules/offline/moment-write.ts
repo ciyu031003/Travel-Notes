@@ -14,7 +14,11 @@ export interface CreateMomentResult {
   local?: boolean
 }
 
-export async function createMoment(content: string, tags: string[] | null): Promise<CreateMomentResult> {
+export async function createMoment(
+  content: string,
+  tags: string[] | null,
+  spaceId?: number | null,
+): Promise<CreateMomentResult> {
   const trimmed = content.trim()
   if (!trimmed) return { ok: false, error: '内容不能为空' }
 
@@ -38,6 +42,7 @@ export async function createMoment(content: string, tags: string[] | null): Prom
             tags: tags && tags.length > 0 ? JSON.stringify(tags) : null,
             userId: null,
             isPublic: 0,
+            spaceId: spaceId ?? null,
           },
         },
         queue,
@@ -50,7 +55,8 @@ export async function createMoment(content: string, tags: string[] | null): Prom
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ content: trimmed, tags }),
+          // tags 用 [] 而不是 null：服务端 schema 是数组（null 会被判 400，导致「不带标签发布」永远失败）
+        body: JSON.stringify({ content: trimmed, tags: tags ?? [], ...(spaceId === undefined ? {} : { spaceId }) }),
         })
         const json = await res.json().catch(() => ({}))
         if (!res.ok) return { ok: false, error: json?.error || `发布失败（HTTP ${res.status}）` }

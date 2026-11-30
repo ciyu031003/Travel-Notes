@@ -78,8 +78,10 @@ export const AnniversaryUpdateSchema = z.object({
 /** 碎碎念发布（admin/moments POST） */
 export const MomentCreateSchema = z.object({
   content: z.string().trim().min(1, '内容不能为空').max(2000, '内容过长（最多 2000 字）'),
-  tags: z.array(z.string().max(50, '标签过长')).max(10, '最多 10 个标签').optional(),
+  tags: z.array(z.string().max(50, '标签过长')).max(10, '最多 10 个标签').nullable().optional(),
   isPublic: z.boolean().optional(),
+  /** 绑定的空间（2026-12-01）：不传 = 服务端默认绑定当前用户的空间；null = 明确不绑定 */
+  spaceId: IdSchema.nullable().optional(),
 })
 
 /** 分享到旅行圈（admin/posts/[id]/share POST） */

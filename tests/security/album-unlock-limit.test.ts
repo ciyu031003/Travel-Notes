@@ -25,7 +25,7 @@ vi.mock('@/lib/infrastructure/rate-limit-factory', () => ({
 }))
 vi.mock('@/lib/db', () => ({ prisma: { anniversary: { findFirst: vi.fn(async () => null) } } }))
 vi.mock('@/lib/auth-middleware', () => ({ requireAuth: requireAuthMock }))
-vi.mock('@/lib/request-utils', () => ({ getClientIp: vi.fn(() => '1.2.3.4') }))
+vi.mock('@/lib/request-utils', () => ({ getClientIp: vi.fn(() => '1.2.3.4'), isAppClientRequest: vi.fn(() => false) }))
 vi.mock('@/lib/container', () => ({
   getSiteService: () => ({ getSiteConfig: siteConfigMock }),
 }))
@@ -77,15 +77,35 @@ describe('P0-5 相册解锁限流', () => {
     expect(siteConfigMock).not.toHaveBeenCalled()
   })
 
-  it('失败退避锁生效 → 429 且带 retryAfterSeconds', async () => {
+  it('失败退避锁生效 → 错误口令 429 且带 retryAfterSeconds', async () => {
     checkLockMock.mockResolvedValue({ locked: true, retryAfterSeconds: 900 })
 
-    const res = await POST(req())
+    const res = await POST(req({ date: '1999-01-01' }))
     expect(res.status).toBe(429)
     expect(await res.json()).toMatchObject({ retryAfterSeconds: 900 })
     // 锁的 key 必须按 IP 维度，不能全局共享（否则一个人失败锁住所有人）
     expect(checkLockMock.mock.calls[0][0]).toBe('album:1.2.3.4')
-    expect(siteConfigMock).not.toHaveBeenCalled()
+    // 锁定期内不能把错误口令记成「正确」：不签发 cookie
+    expect(res.headers.get('set-cookie')).toBeNull()
+  })
+
+  it('口令正确时不受失败退避锁影响 → 放行并清零（2026-12-01 相册锁打不开修复）', async () => {
+    // 用户此前输错过（例如把纪念日记成了别的日期），锁还在；此时输入正确的纪念日
+    // 必须能进 —— 否则「设置好口令也永远打不开」，正是真机反馈的故障。
+    checkLockMock.mockResolvedValue({ locked: true, retryAfterSeconds: 900 })
+
+    const res = await POST(req())
+    expect(res.status).toBe(200)
+    expect(await res.json()).toMatchObject({ success: true })
+    expect(res.headers.get('set-cookie') || '').toContain('album_token=')
+    expect(clearFailuresMock).toHaveBeenCalledWith('album:1.2.3.4')
+  })
+
+  it('skip 尝试不消耗失败次数（已设置口令时拒绝但不惩罚用户）', async () => {
+    const res = await POST(req({ skip: true }))
+    expect(res.status).toBe(401)
+    expect(recordFailureMock).not.toHaveBeenCalled()
+    expect(checkLockMock).not.toHaveBeenCalled()
   })
 
   it('口令错误 → 401 且记录失败（含退避秒数），不清锁', async () => {

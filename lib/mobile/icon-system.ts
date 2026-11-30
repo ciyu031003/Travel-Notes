@@ -412,6 +412,7 @@ export {
   UsersRound,
   MapPin,
   Images,
+  MessageCircle,
   Camera,
   Sparkles,
   CalendarDays,

@@ -189,7 +189,11 @@ describe('admin/moments POST', () => {
   })
 
   it('合法内容 → 200', async () => {
-    getMomentServiceMock.mockReturnValue({ createMoment: createMomentMock.mockResolvedValue({ id: 3 }) })
+    // 2026-12-01：发布可绑定空间，未传 spaceId 时路由会问一次默认空间
+    getMomentServiceMock.mockReturnValue({
+      createMoment: createMomentMock.mockResolvedValue({ id: 3 }),
+      getDefaultSpaceId: vi.fn(async () => 1),
+    })
     const res = await momentsPOST(jsonRequest('http://example.com/api/admin/moments', { content: '今天很开心', tags: ['旅行'] }))
     expect(res.status).toBe(200)
     expect(createMomentMock).toHaveBeenCalledOnce()

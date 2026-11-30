@@ -97,6 +97,9 @@ export default function AlbumLockPage() {
       const j = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(j.error || '保存失败')
       setOriginal(value)
+      // 保存成功后同步「当前口令」卡片：此前只更新 original，卡片仍显示
+      //「当前未设置纪念日」——用户会以为没保存成功而反复重试（相册锁打不开的反馈之一）。
+      setEffective({ date: value, source: 'settings' })
       setPassword('')
       toast.success('纪念日已更新，相册口令同步生效')
     } catch (e) {

@@ -1,7 +1,9 @@
 'use client'
 
 import { forwardRef, useImperativeHandle, useState, useEffect, useCallback } from 'react'
+import Link from 'next/link'
 import { Sparkles, Loader2, Inbox, Quote } from 'lucide-react'
+import { MessageCircle, Users } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
 import { formatDate } from '@/lib/utils'
 import LikeButton from '@/components/like/LikeButton'
@@ -16,6 +18,11 @@ export interface MomentItem {
   content: string
   tags: string[] | null
   createdAt: string
+  /** 2026-12-01：绑定的空间（空间成员可见 + 可点赞留言） */
+  spaceId?: number | null
+  spaceName?: string | null
+  commentCount?: number
+  likeCount?: number
 }
 
 interface MomentsResponse {
@@ -136,15 +143,27 @@ const MomentTimeline = forwardRef<MomentTimelineHandle, { limit?: number }>(func
 
           <div className="m2-card relative overflow-hidden p-5 transition-all hover:-translate-y-0.5 active:scale-[0.98]">
             <div className="pointer-events-none absolute -right-8 -top-8 h-24 w-24 rounded-full bg-[radial-gradient(closest-side,rgba(231,111,145,0.14),transparent)]" />
-            <Icon icon={Quote} size="sm" className="relative mb-2 text-[var(--m-accent)]" />
-            <p className="relative whitespace-pre-wrap break-words text-[14px] leading-7 text-[var(--m-text)]">
-              {moment.content}
-            </p>
+            <Link
+              href={`/moments/detail?id=${moment.id}`}
+              className="relative block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--m-accent)]"
+              aria-label="查看这条碎碎念的详情与留言"
+            >
+              <Icon icon={Quote} size="sm" className="mb-2 text-[var(--m-accent)]" />
+              <p className="whitespace-pre-wrap break-words text-[14px] leading-7 text-[var(--m-text)]">
+                {moment.content}
+              </p>
+            </Link>
             <div className="relative mt-4 flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex min-w-0 items-center gap-2 flex-wrap">
                 <span className="text-[11px] text-[var(--m-faint)]">
                   {formatRelativeTime(moment.createdAt)}
                 </span>
+                {moment.spaceName && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--m-surface-2)] px-2 py-0.5 text-[11px] font-medium text-[var(--m-muted)]">
+                    <Icon icon={Users} size="sm" tone="faint" />
+                    {moment.spaceName}
+                  </span>
+                )}
                 {moment.tags && moment.tags.length > 0 && (
                   <span className="flex gap-1.5 flex-wrap">
                     {moment.tags.map((tag) => (
@@ -158,7 +177,17 @@ const MomentTimeline = forwardRef<MomentTimelineHandle, { limit?: number }>(func
                   </span>
                 )}
               </div>
-              <LikeButton targetType="moment" targetId={String(moment.id)} size="sm" />
+              <div className="flex shrink-0 items-center gap-1">
+                <Link
+                  href={`/moments/detail?id=${moment.id}#comments`}
+                  className="m-pressable inline-flex min-h-[40px] items-center gap-1 rounded-full px-2.5 text-[12px] text-[var(--m-muted)]"
+                  aria-label={`查看 ${moment.commentCount ?? 0} 条留言`}
+                >
+                  <Icon icon={MessageCircle} size="sm" tone="muted" />
+                  <span className="tabular-nums">{moment.commentCount ?? 0}</span>
+                </Link>
+                <LikeButton targetType="moment" targetId={String(moment.id)} size="sm" />
+              </div>
             </div>
           </div>
           </div>

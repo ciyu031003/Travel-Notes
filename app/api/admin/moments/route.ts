@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
     // P1-17：body 统一 zod（内容非空/≤2000、标签 ≤10 个）
     const body = await parseBody(request, MomentCreateSchema)
     const content = body.content
-    const tags = (body.tags || []).map((t) => t.trim()).filter(Boolean).slice(0, 10)
+    const tags = (body.tags ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 10)
 
     const momentService = getMomentService()
     // B4：幂等 —— 离线队列重放的同一 Idempotency-Key 直接返回首次创建的 id
@@ -50,11 +50,18 @@ export async function POST(request: NextRequest) {
       userId: auth.payload?.userId,
       entityType: 'Moment',
       run: async () => {
+        // 空间绑定（2026-12-01）：显式传了 spaceId 用传入值；完全省略时默认绑定
+        // 当前用户最早加入的空间（「发在当前空间」的默认语义）；显式 null = 不绑定。
+        const spaceId =
+          body.spaceId === undefined
+            ? await momentService.getDefaultSpaceId(auth.payload?.userId)
+            : body.spaceId
         const result = await momentService.createMoment(
           content,
           tags.length > 0 ? tags : null,
           auth.payload?.userId,
           Boolean(body.isPublic),
+          spaceId,
         )
         return { entityId: result.id, value: null as null }
       },

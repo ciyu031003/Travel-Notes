@@ -50,8 +50,12 @@ export default function MomentsPage() {
             </p>
           </header>
 
-          {/* 移动端：iOS 大标题 */}
-          <div className="md:hidden">
+          {/* 移动端：iOS 大标题
+              安全区（2026-12-01）：本路由不在 .space-route 这类自带系统状态栏高度的壳里，
+              LargeTitle 的返回键此前直接顶到 0 —— 390×844 真机上被状态栏盖住、点不到。
+              与 /space（SpaceListClient 根节点 m-safe-top）同一做法：页头容器消费
+              --m-safe-top（= 系统状态栏 + 页首留白），桌面端不进这段 DOM，零影响。 */}
+          <div className="md:hidden m-safe-top">
             <LargeTitle
               title="碎碎念"
               eyebrow="甜途 · 随笔"
