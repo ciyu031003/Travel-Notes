@@ -11,9 +11,17 @@ import { apiUrl } from '@/lib/api-base'
 import { cn } from '@/lib/utils'
 import { SpaceSheetGroup, SpaceSheetGroups } from '../SpaceSheetGroup'
 import {
+  PLAN_BUDGET_SPLIT_PARTS,
   PLAN_STATUSES,
+  PLAN_TRANSPORT_MODE_LABEL,
+  PLAN_TRANSPORT_MODES,
+  budgetSplitTotal,
   errorMessageOf,
+  planBudgetSplitOf,
+  planDepartureCityOf,
   planStatusLabelOf,
+  planTransportModeOf,
+  type PlanBudgetSplit,
   type PlanStatus,
   type SpacePlan,
 } from './plan-types'
@@ -60,6 +68,11 @@ export function SpacePlanComposer({
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [budget, setBudget] = useState('')
+  // A · 补齐「没法填预算 / 没法计划旅程 / 没法填高铁还是火车票」：
+  // 出发地 + 交通方式（计划级）+ 四个可选预算分项，和计划详情里的票务字段是同一套口径。
+  const [departureCity, setDepartureCity] = useState('')
+  const [transportMode, setTransportMode] = useState('')
+  const [split, setSplit] = useState<Record<string, string>>({ transport: '', hotel: '', food: '', ticket: '' })
   const [note, setNote] = useState('')
   const [status, setStatus] = useState<PlanStatus>('PLANNING')
   const [saving, setSaving] = useState(false)
@@ -81,7 +94,20 @@ export function SpacePlanComposer({
     setBudget(plan?.budget != null ? String(plan.budget) : '')
     setNote(plan?.note || '')
     setStatus(plan?.status || 'PLANNING')
-    setAdvanced(Boolean(plan?.budget != null || (plan?.note && plan.note.length > 0)))
+    const meta = (plan?.planMeta ?? null) as Record<string, unknown> | null
+    setDepartureCity(planDepartureCityOf(meta))
+    setTransportMode(planTransportModeOf(meta?.transportMode) ?? '')
+    const existingSplit = planBudgetSplitOf(meta)
+    setSplit({
+      transport: existingSplit.transport != null ? String(existingSplit.transport) : '',
+      hotel: existingSplit.hotel != null ? String(existingSplit.hotel) : '',
+      food: existingSplit.food != null ? String(existingSplit.food) : '',
+      ticket: existingSplit.ticket != null ? String(existingSplit.ticket) : '',
+    })
+    const hasSplit = Object.values(existingSplit).some((value) => value != null)
+    setAdvanced(
+      Boolean(plan?.budget != null || (plan?.note && plan.note.length > 0) || planDepartureCityOf(meta) || meta?.transportMode || hasSplit),
+    )
     setError('')
   }, [open, plan])
 
@@ -97,6 +123,21 @@ export function SpacePlanComposer({
     }
     setSaving(true)
     setError('')
+    const splitValue: PlanBudgetSplit = {
+      transport: toNumberOrNull(split.transport),
+      hotel: toNumberOrNull(split.hotel),
+      food: toNumberOrNull(split.food),
+      ticket: toNumberOrNull(split.ticket),
+    }
+    const hasSplit = Object.values(splitValue).some((value) => value != null)
+    const baseMeta = (plan?.planMeta && typeof plan.planMeta === 'object' ? plan.planMeta : {}) as Record<string, unknown>
+    const mergedMeta: Record<string, unknown> = {
+      ...baseMeta,
+      departureCity: departureCity.trim() || null,
+      transportMode: planTransportModeOf(transportMode),
+      // 编辑时允许清空分项（写 null，避免「明明删了却还在」）；新建时没填就不写
+      ...(editing ? { budgetSplit: hasSplit ? splitValue : null } : hasSplit ? { budgetSplit: splitValue } : {}),
+    }
     const payload = {
       title: trimmedTitle,
       destination: destination.trim() || null,
@@ -104,7 +145,10 @@ export function SpacePlanComposer({
       endDate: endDate || null,
       budget: toNumberOrNull(budget),
       note: note.trim() || null,
-      ...(editing ? { status } : {}),
+      // 计划级引擎输入：新建时直接参与骨架生成（交通方式决定第一天的交通块文案/时长）
+      departureCity: departureCity.trim() || null,
+      transportMode: planTransportModeOf(transportMode) ?? undefined,
+      ...(editing ? { status, planMeta: mergedMeta } : {}),
     }
     try {
       const res = await fetch(
@@ -118,7 +162,25 @@ export function SpacePlanComposer({
       )
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.error || '保存失败')
-      const saved = (json.plan || null) as SpacePlan | null
+      let saved = (json.plan || null) as SpacePlan | null
+      // 新建时 planMeta 不是 POST 的入参（schema 只在 PATCH 上）；填了分项预算就补一次 PATCH，
+      // 把「交通/住宿/餐饮/门票」和引擎生成的 planMeta 合并保存（不覆盖 engineVersion 等字段）。
+      if (!editing && saved && hasSplit) {
+        const patchRes = await fetch(apiUrl(`/api/spaces/${spaceId}/plans/${saved.id}`), {
+          method: 'PATCH',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            planMeta: {
+              ...((saved.planMeta ?? {}) as Record<string, unknown>),
+              ...mergedMeta,
+              budgetSplit: splitValue,
+            },
+          }),
+        })
+        const patchJson = await patchRes.json().catch(() => ({}))
+        if (patchRes.ok && patchJson.plan) saved = patchJson.plan as SpacePlan
+      }
       if (saved) onSaved?.(saved)
       toast.success(editing ? '计划已更新' : '计划已发起，叫上伙伴一起填清单吧')
       onClose()
@@ -128,6 +190,24 @@ export function SpacePlanComposer({
       setSaving(false)
     }
   }
+
+  // 分项合计提示：让用户自己看到「分项加起来和总预算对不对」
+  const splitDraft: PlanBudgetSplit = {
+    transport: toNumberOrNull(split.transport),
+    hotel: toNumberOrNull(split.hotel),
+    food: toNumberOrNull(split.food),
+    ticket: toNumberOrNull(split.ticket),
+  }
+  const splitSum = budgetSplitTotal(splitDraft)
+  const budgetTotal = toNumberOrNull(budget)
+  const splitHint =
+    splitSum == null
+      ? '只填总额也可以；分项用来区分交通 / 住宿 / 餐饮 / 门票，会一起存进计划'
+      : budgetTotal == null
+        ? `分项合计 ¥${splitSum}`
+        : splitSum === budgetTotal
+          ? `分项合计 ¥${splitSum}，与总预算一致`
+          : `分项合计 ¥${splitSum}，总预算 ¥${budgetTotal}`
 
   return (
     <BottomSheet
@@ -171,6 +251,29 @@ export function SpacePlanComposer({
               placeholder="例如：云南 · 大理"
               maxLength={200}
             />
+            <Field
+              label="出发地"
+              name="plan-departure"
+              leadingIcon={MapPin}
+              value={departureCity}
+              onChange={(e) => setDepartureCity(e.target.value)}
+              placeholder="例如：上海（虹桥站 / 浦东机场）"
+              maxLength={100}
+            />
+            <FieldSelect
+              label="交通方式"
+              name="plan-transport"
+              value={transportMode}
+              onChange={(e) => setTransportMode(e.target.value)}
+              hint="决定日程骨架里「去程 / 返程」怎么写：飞机=航班号+机场，高铁/火车=车次+车站"
+            >
+              <option value="">还没想好（默认按高铁排）</option>
+              {PLAN_TRANSPORT_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {PLAN_TRANSPORT_MODE_LABEL[mode]}
+                </option>
+              ))}
+            </FieldSelect>
           </SpaceSheetGroup>
 
           <SpaceSheetGroup title="什么时候">
@@ -228,6 +331,27 @@ export function SpacePlanComposer({
                   placeholder="不填也可以，之后再加"
                   hint="转成旅行记录时会一起带过去"
                 />
+                {/* 分项预算：都可选；填了会同步进 planMeta.budgetSplit（协作文档同源） */}
+                <div>
+                  <p className="mb-1.5 text-[11px] text-[var(--ui-social-muted)]">预算分项（可选）</p>
+                  <div className="grid grid-cols-2 gap-3">
+                    {PLAN_BUDGET_SPLIT_PARTS.map((part) => (
+                      <Field
+                        key={part.key}
+                        label={`${part.label}（元）`}
+                        name={'plan-budget-' + part.key}
+                        type="number"
+                        inputMode="decimal"
+                        min={0}
+                        step="0.01"
+                        value={split[part.key] ?? ''}
+                        onChange={(e) => setSplit((prev) => ({ ...prev, [part.key]: e.target.value }))}
+                        placeholder="可选"
+                      />
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[11px] leading-4 text-[var(--ui-social-faint)]">{splitHint}</p>
+                </div>
                 <FieldTextarea
                   label="备注"
                   name="plan-note"
@@ -254,7 +378,7 @@ export function SpacePlanComposer({
             <span className={cn('space-disclosure-caret', advanced && 'is-open')}>
               <Icon icon={ChevronDown} size="sm" />
             </span>
-            预算与备注
+            预算 · 分项 · 备注
             <span className="text-[11px] text-[var(--ui-social-faint)]">可选</span>
           </span>
           <span className="text-[11px] text-[var(--ui-social-faint)]">{advanced ? '收起' : '展开'}</span>

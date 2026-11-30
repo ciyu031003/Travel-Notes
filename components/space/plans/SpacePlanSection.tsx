@@ -24,6 +24,15 @@ import { errorMessageOf, type SpacePlan } from './plan-types'
  * 视觉沿用 S2 重构后的区块骨架（SpaceSection / SpaceEmpty 同款标题与空态）：
  * 标题 16px 中性层，主题色只给「发起」这类 CTA 与卡片上的状态点。
  */
+/**
+ * 计划列表的模块级快照（按空间 id 存最近一次成功结果）。
+ *
+ * 为什么需要：计划详情是从这个区块点进去的，返回时区块会重新挂载并重新取数
+ * （旧实现 ~1–2s 空白骨架，用户以为没点上，于是"点两次"）。有快照后返回立刻
+ * 是完整列表，再在后台静默刷新（SWR 语义）；数据本身仍以接口为准。
+ */
+const plansCache = new Map<number, SpacePlan[]>()
+
 export function SpacePlanSection({
   spaceId,
   spaceSlug,
@@ -33,21 +42,25 @@ export function SpacePlanSection({
   spaceSlug: string
   canEdit: boolean
 }) {
-  const [plans, setPlans] = useState<SpacePlan[]>([])
-  const [loading, setLoading] = useState(true)
+  const [plans, setPlans] = useState<SpacePlan[]>(() => plansCache.get(spaceId) ?? [])
+  const [loading, setLoading] = useState(() => !plansCache.has(spaceId))
   const [error, setError] = useState('')
   const [composerOpen, setComposerOpen] = useState(false)
 
   const load = useCallback(async () => {
-    setLoading(true)
+    // 有快照就不闪骨架：先渲染旧列表，请求回来再替换
+    if (!plansCache.has(spaceId)) setLoading(true)
     setError('')
     try {
       const res = await fetch(apiUrl(`/api/spaces/${spaceId}/plans`), { credentials: 'include' })
       const json = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(json.error || '加载旅行计划失败')
-      setPlans(Array.isArray(json.plans) ? (json.plans as SpacePlan[]) : [])
+      const next = Array.isArray(json.plans) ? (json.plans as SpacePlan[]) : []
+      plansCache.set(spaceId, next)
+      setPlans(next)
     } catch (e) {
-      setError(errorMessageOf(e, '加载旅行计划失败'))
+      // 有快照时后台刷新失败不打断阅读（保留旧列表），只有首次加载才显示错误
+      if (!plansCache.has(spaceId)) setError(errorMessageOf(e, '加载旅行计划失败'))
     } finally {
       setLoading(false)
     }

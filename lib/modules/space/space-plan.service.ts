@@ -44,6 +44,13 @@ import {
 import { spacePlanCollabService, buildPlanMeta } from './space-plan-collab.service'
 import { SpacePlanNotFoundError } from './space-plan-errors'
 import { buildItinerary, type PlanEngineItinerary, type PlanItemKind } from './plan-engine'
+import {
+  PLAN_TRANSPORT_MODE_LABEL,
+  normalizePlanItemDetail,
+  planItemTicketSummary,
+  planTransportModeOf,
+  type PlanItemDetail,
+} from './plan-item-detail.types'
 
 const TITLE_MAX = 200
 const DEST_MAX = 200
@@ -240,6 +247,8 @@ export interface ConvertiblePlanItem {
   place: string | null
   costCents: number | null
   note: string | null
+  /** 交通 / 票务明细（老计划没有这一列 → undefined） */
+  detail?: PlanItemDetail | null
   sortOrder: number
   mediaIds: number[]
 }
@@ -325,8 +334,34 @@ export function composeItineraryNotes(item: ConvertiblePlanItem): string | null 
   if (note) parts.push(note)
   const place = (item.place ?? '').trim()
   if (place) parts.push(`地点：${place}`)
-  if (typeof item.costCents === 'number' && item.costCents > 0) parts.push(`预算：¥${formatYuan(item.costCents)}`)
+  // 交通 / 票务：飞机=航班号+机场，高铁/火车=车次+车站+座位，自驾=路线+里程。
+  // 旅行记录的 ItineraryItem 没有票务列，拼进 notes 才能「转换后还能看到票」。
+  const ticket = planItemTicketSummary(item.detail)
+  if (ticket) parts.push(`票务：${ticket}`)
+  if (typeof item.costCents === 'number' && item.costCents > 0) {
+    parts.push(`${ticket ? '票价' : '预算'}：¥${formatYuan(item.costCents)}`)
+  }
   return parts.length > 0 ? parts.join('\n') : null
+}
+
+/**
+ * 计划 → 旅行描述：备注 + 「从上海出发 · 交通方式：高铁」。
+ *
+ * 出发地与交通方式是计划级 planMeta 字段，旅行记录没有对应列；拼进 description 既保留
+ * 信息，也让「转旅行记录」后能一眼看出这趟是怎么去的（用户原话：没法填高铁还是火车票）。
+ */
+export function composeTravelDescription(note: string | null | undefined, planMeta: unknown): string | null {
+  const parts: string[] = []
+  const text = (note ?? '').trim()
+  if (text) parts.push(text)
+  const meta = planMeta && typeof planMeta === 'object' ? (planMeta as Record<string, unknown>) : null
+  const departure = meta?.departureCity == null ? '' : String(meta.departureCity).trim()
+  const mode = planTransportModeOf(meta?.transportMode)
+  const line: string[] = []
+  if (departure) line.push(`从 ${departure} 出发`)
+  if (mode) line.push(`交通方式：${PLAN_TRANSPORT_MODE_LABEL[mode]}`)
+  if (line.length > 0) parts.push(line.join(' · '))
+  return parts.length > 0 ? parts.join('\n\n') : null
 }
 
 /** 计划里没有天骨架（老计划 / 只填了日期）→ 按旅行区间补出空天，至少让旅行有分天结构 */
@@ -416,6 +451,7 @@ const PLAN_DAY_CONVERT_SELECT = {
       place: true,
       costCents: true,
       note: true,
+      detail: true,
       sortOrder: true,
       media: { orderBy: { sortOrder: 'asc' }, select: { mediaId: true } },
     },
@@ -440,6 +476,7 @@ function toConvertiblePlanDay(row: PlanDayConvertRow): ConvertiblePlanDay {
       place: item.place,
       costCents: item.costCents,
       note: item.note,
+      detail: normalizePlanItemDetail(item.detail),
       sortOrder: item.sortOrder,
       mediaIds: item.media.map((link) => link.mediaId),
     })),
@@ -840,7 +877,7 @@ export class SpacePlanService {
               ownerId: actor.userId ?? null,
               title: plan.title,
               slug,
-              description: plan.note ?? null,
+              description: composeTravelDescription(plan.note, plan.planMeta),
               location: plan.destination ?? null,
               startDate: plan.startDate ? new Date(plan.startDate) : null,
               endDate: plan.endDate ? new Date(plan.endDate) : null,

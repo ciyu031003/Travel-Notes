@@ -9,7 +9,17 @@
 import { Icon } from '@/components/mobile/Icon'
 import { AlertCircle, CalendarDays, CheckCircle2, Clock, MapPin, Sparkles, Users, Plane, RefreshCw } from '@/lib/mobile/icon-system'
 import { cn } from '@/lib/utils'
-import { fmtDateRange, fmtBudget, planDayCount, planStatusLabelOf } from './plan-types'
+import {
+  PLAN_BUDGET_SPLIT_PARTS,
+  PLAN_TRANSPORT_MODE_LABEL,
+  fmtBudget,
+  fmtDateRange,
+  planBudgetSplitOf,
+  planDayCount,
+  planDepartureCityOf,
+  planStatusLabelOf,
+  planTransportModeOf,
+} from './plan-types'
 import { useCollabStatus, usePlanPeers, usePlanRecord, usePlanStats, usePlanStore } from './plan-collab-context'
 import { displayName, userSlot } from './plan-user-color'
 import type { CollabUser } from '@/lib/client/plan-collab-types'
@@ -37,6 +47,11 @@ export function PlanOverviewHero({
 
   const days = planDayCount(plan.startDate, plan.endDate) ?? stats.dayCount
   const range = fmtDateRange(plan.startDate, plan.endDate)
+  // A · 出发地 / 交通方式 / 预算分项（planMeta 里；老计划没有 → 不显示）
+  const departureCity = planDepartureCityOf(plan.planMeta)
+  const transportMode = planTransportModeOf(plan.planMeta?.transportMode)
+  const budgetSplit = planBudgetSplitOf(plan.planMeta)
+  const splitParts = PLAN_BUDGET_SPLIT_PARTS.filter((part) => budgetSplit[part.key] != null)
   const presence = store.getInitialPresence()
 
   // 在线成员：WS awareness（实时）∪ REST presence（刚打开时还没连上）
@@ -85,12 +100,29 @@ export function PlanOverviewHero({
           <Icon icon={Users} size="sm" />
           {members.length > 0 ? `${members.length} 人一起` : '1 人'}
         </span>
+        {departureCity && (
+          <span className="plan-hero-meta-item">
+            <Icon icon={MapPin} size="sm" />
+            从 {departureCity} 出发
+          </span>
+        )}
+        {transportMode && (
+          <span className="plan-hero-meta-item">
+            <Icon icon={Plane} size="sm" />
+            {PLAN_TRANSPORT_MODE_LABEL[transportMode]}
+          </span>
+        )}
         {plan.budget != null && (
           <span className="plan-hero-meta-item">
             <Icon icon={Sparkles} size="sm" />
-            {fmtBudget(plan.budget)}
+            预算 {fmtBudget(plan.budget)}
           </span>
         )}
+        {splitParts.map((part) => (
+          <span key={part.key} className="plan-hero-meta-item">
+            {part.label} {fmtBudget(budgetSplit[part.key])}
+          </span>
+        ))}
         {mixedDestination(plan.destination) && (
           <span className="plan-hero-meta-item">
             <Icon icon={MapPin} size="sm" />

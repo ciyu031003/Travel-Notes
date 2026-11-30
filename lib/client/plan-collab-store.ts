@@ -22,6 +22,7 @@ import type {
   CollabUser,
 } from './plan-collab-types'
 import type { CollabTokenInfo, PlanCollabClient, PlanTextField } from './plan-collab'
+import { detailKey, type PlanItemDetail } from '@/lib/modules/space/plan-item-detail.types'
 import type { Text as YText } from 'yjs'
 
 export interface PlanGap {
@@ -48,6 +49,8 @@ export interface UpdateItemPatch {
   startAt?: string | null
   endAt?: string | null
   costCents?: number | null
+  /** 交通 / 票务明细（null = 清空） */
+  detail?: PlanItemDetail | null
   mediaIds?: number[]
 }
 
@@ -59,6 +62,7 @@ export interface CreateItemInput {
   costCents?: number | null
   place?: string | null
   note?: string | null
+  detail?: PlanItemDetail | null
 }
 
 /** move 响应里的「受影响天」：服务端返回 SpacePlanDayRecord（带 items），客户端只取这两列 */
@@ -90,10 +94,16 @@ export class PlanStoreError extends Error {
 const TITLE_PLACEHOLDER = '待定'
 const ENGINE_PLACEHOLDER_NOTE = /^引擎占位/
 
-/** 「这一块算填过了吗」：标题不是占位、且不是原封不动的引擎占位 */
-export function isItemFilled(item: Pick<PlanItemRow, 'title' | 'place' | 'note'>): boolean {
+/**
+ * 「这一块算填过了吗」：标题不是占位、且不是原封不动的引擎占位。
+ *
+ * 交通块补一条：填了票务明细（车次/航班号/站名/座位/自驾路线）也算填过 ——
+ * 引擎给的占位标题 + 只有票务信息，是用户真实排好的一程，不该被算成「还差 N 项」。
+ */
+export function isItemFilled(item: Pick<PlanItemRow, 'title' | 'place' | 'note'> & { detail?: PlanItemRow['detail'] }): boolean {
   const title = (item.title || '').trim()
   if (!title || title === TITLE_PLACEHOLDER) return false
+  if (detailKey(item.detail) !== '') return true
   const place = (item.place || '').trim()
   const note = (item.note || '').trim()
   const untouchedPlace = !place || place.includes(TITLE_PLACEHOLDER)
@@ -112,6 +122,7 @@ function sameItem(a: PlanItemRow, b: PlanItemRow): boolean {
     a.place === b.place &&
     a.costCents === b.costCents &&
     a.note === b.note &&
+    detailKey(a.detail) === detailKey(b.detail) &&
     a.done === b.done &&
     a.doneBy === b.doneBy &&
     a.sortOrder === b.sortOrder &&
@@ -507,6 +518,7 @@ export class PlanCollabStore {
       costCents: input.costCents ?? undefined,
       place: input.place ?? undefined,
       note: input.note ?? undefined,
+      detail: input.detail,
     }
     const json = await this.request<{ item: PlanItemRow }>(
       `/api/spaces/${this.spaceId}/plans/${this.planId}/items`,
@@ -662,11 +674,16 @@ export class PlanCollabStore {
     }
   }
 
-  /** 外部的 plan 对象（如 SpacePlanComposer 保存后的响应）同步进 store */
+  /**
+   * 外部的 plan 对象（如 SpacePlanComposer 保存后的响应）同步进 store。
+   * 预算 / 出发地 / 交通方式 / 分项预算这些 planMeta 字段同时写进 Y.Doc，
+   * 保证多人看到的是同一份「预算方案」（REST 事件 + 文档双通道）。
+   */
   applyPlanRecord(plan: PlanRecord): void {
     this.plan = plan
     this.planSnapshot = plan
     this.emit('plan')
+    this.client?.applyPlanMeta(plan.planMeta ?? null)
   }
 
   async deleteItem(itemId: number): Promise<void> {
@@ -689,6 +706,7 @@ export class PlanCollabStore {
     this.plan = json.plan
     this.planSnapshot = json.plan
     this.emit('plan')
+    this.client?.applyPlanMeta(json.plan.planMeta ?? null)
     return json.plan
   }
 

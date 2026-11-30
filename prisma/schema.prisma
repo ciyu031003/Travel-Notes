@@ -200,15 +200,37 @@ model Moment {
   tags      String?  @db.Text
   userId    Int?
   isPublic  Boolean  @default(false)
+  /// 绑定的空间（2026-12-01）：null = 未绑定空间（仅公开/本人可见）
+  spaceId   Int?
   createdAt DateTime @default(now()) @db.Timestamp(3)
   updatedAt DateTime @updatedAt @db.Timestamp(3)
 
-  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+  user     User?           @relation(fields: [userId], references: [id], onDelete: SetNull)
+  space    Space?          @relation(fields: [spaceId], references: [id], onDelete: SetNull)
+  comments MomentComment[]
 
   @@index([createdAt])
   @@index([userId])
+  @@index([spaceId])
   // B4：增量同步按 updatedAt > since 拉变更
   @@index([updatedAt])
+}
+
+/// 碎碎念留言（2026-12-01）：跨用户互动（点赞复用既有 Like 体系，不另建表）
+model MomentComment {
+  id        Int           @id @default(autoincrement())
+  momentId  Int
+  userId    Int?
+  /// 冗余用户名：用户注销后留言仍可读，且列表无需 join User
+  username  String        @db.VarChar(255)
+  content   String        @db.Text
+  status    CommentStatus @default(VISIBLE)
+  createdAt DateTime      @default(now()) @db.Timestamp(3)
+  updatedAt DateTime      @updatedAt @db.Timestamp(3)
+
+  moment Moment @relation(fields: [momentId], references: [id], onDelete: Cascade)
+
+  @@index([momentId, createdAt])
 }
 
 model Like {
@@ -390,6 +412,7 @@ model Space {
   travelPlans   SpaceTravelPlan[]
   memories      Memory[]
   albums        Album[]
+  moments       Moment[]
   media         Media[]        @relation("MediaSpace")
   auditLogs     AuditLog[]
   timelineItems TimelineItem[]
@@ -1094,6 +1117,9 @@ model SpacePlanItem {
   /// 金额用分（与 Expense 一致）；null = 未填
   costCents Int?
   note      String?           @db.Text
+  /// 交通 / 票务明细（JSON，可空）：{ mode, carrierNo, fromStation, toStation, seat, route, mileageKm }
+  /// 只加可空列：老数据读出 null，行为不变；字段语义见 lib/modules/space/plan-item-detail.types.ts
+  detail    Json?
   done      Boolean           @default(false)
   doneBy    String?           @db.VarChar(255)
   sortOrder Int               @default(0)

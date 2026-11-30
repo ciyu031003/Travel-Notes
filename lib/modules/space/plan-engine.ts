@@ -19,12 +19,13 @@
  * 可测试性：服务端「创建计划 / 重新生成」与前端预览调用同一个函数，保证同构一致。
  */
 
-export type PlanTransportMode = 'FLIGHT' | 'TRAIN' | 'DRIVE' | 'MIXED'
+// A · 交通方式：飞机 / 高铁 / 火车 / 自驾 / 混合（高铁与火车分开建骨架：时长/文案不同）
+export type PlanTransportMode = 'FLIGHT' | 'HSR' | 'TRAIN' | 'DRIVE' | 'MIXED'
 export type PlanPace = 'RELAXED' | 'STANDARD' | 'PACKED'
 export type PlanItemKind = 'TRANSPORT' | 'HOTEL' | 'FOOD' | 'SPOT' | 'ACTIVITY' | 'FLEX'
 export type PlanInterest = '美食' | '自然' | '人文' | '购物' | '亲子' | '夜生活'
 
-export const PLAN_TRANSPORT_MODES: PlanTransportMode[] = ['FLIGHT', 'TRAIN', 'DRIVE', 'MIXED']
+export const PLAN_TRANSPORT_MODES: PlanTransportMode[] = ['FLIGHT', 'HSR', 'TRAIN', 'DRIVE', 'MIXED']
 export const PLAN_PACES: PlanPace[] = ['RELAXED', 'STANDARD', 'PACKED']
 export const PLAN_INTERESTS: PlanInterest[] = ['美食', '自然', '人文', '购物', '亲子', '夜生活']
 
@@ -115,13 +116,16 @@ interface TransportProfile {
 const TRANSPORT_PROFILES: Record<PlanTransportMode, TransportProfile> = {
   // 航班 09:00 起飞、11:20 抵达 —— 唯一「到达早于 12:00」的方式，会触发 R2 的 FLEX 散步块
   FLIGHT: { depart: '09:00', arrive: '11:20', minutes: 140, label: '航班', note: '航班号待定；提前 90 分钟到机场，留意行李额度' },
-  TRAIN: { depart: '09:00', arrive: '12:20', minutes: 200, label: '高铁', note: '车次待定；提前 40 分钟到站，预留安检时间' },
+  // 高铁：白天最常用的大交通，默认方式（未选时按高铁生成）
+  HSR: { depart: '09:00', arrive: '12:20', minutes: 200, label: '高铁', note: '车次待定；提前 40 分钟到站，预留安检时间' },
+  // 火车：同省/邻省慢车（普速），耗时更长、到达更晚，文案与高铁区分
+  TRAIN: { depart: '08:30', arrive: '13:10', minutes: 280, label: '火车', note: '车次待定；普速列车耗时较长，可带些吃的' },
   DRIVE: { depart: '08:00', arrive: '13:00', minutes: 300, label: '自驾', note: '自驾路线待定；每 2 小时进服务区休息' },
   MIXED: { depart: '08:30', arrive: '12:30', minutes: 240, label: '高铁 + 当地交通', note: '大交通车次 + 当地交通待定；预留换乘时间' },
 }
 
 function transportProfile(mode: PlanTransportMode | null | undefined): TransportProfile {
-  return TRANSPORT_PROFILES[mode && mode in TRANSPORT_PROFILES ? mode : 'TRAIN']
+  return TRANSPORT_PROFILES[mode && mode in TRANSPORT_PROFILES ? mode : 'HSR']
 }
 
 // ============================================================
@@ -523,7 +527,7 @@ function buildSingleDay(dateYmd: string, from: string, to: string, profile: Tran
 // ============================================================
 
 function normalizeMode(value: string | null | undefined): PlanTransportMode {
-  return value && (PLAN_TRANSPORT_MODES as string[]).includes(value) ? (value as PlanTransportMode) : 'TRAIN'
+  return value && (PLAN_TRANSPORT_MODES as string[]).includes(value) ? (value as PlanTransportMode) : 'HSR'
 }
 
 function normalizePace(value: string | null | undefined): PlanPace {

@@ -7,6 +7,12 @@
  */
 import type { LucideIcon } from 'lucide-react'
 import {
+  PLAN_TRANSPORT_MODE_LABEL,
+  PLAN_TRANSPORT_MODES,
+  planTransportModeOf,
+  type PlanTransportMode,
+} from '@/lib/modules/space/plan-item-detail.types'
+import {
   CheckCircle2,
   Clock,
   MapPin,
@@ -127,6 +133,57 @@ export function fmtBudget(value?: number | null): string {
   if (value == null || !Number.isFinite(value)) return ''
   const rounded = Math.round(value)
   return `¥${rounded.toLocaleString('zh-CN')}`
+}
+
+/* ── 交通方式 / 预算分项（A · 补齐「填预算 / 填高铁还是火车票」） ───────── */
+
+export { PLAN_TRANSPORT_MODE_LABEL, PLAN_TRANSPORT_MODES, planTransportModeOf }
+export type { PlanTransportMode }
+
+/** 预算分项（元；null = 没填）。与 planMeta.budgetSplit 的键一致（引擎也用这套键） */
+export interface PlanBudgetSplit {
+  transport: number | null
+  hotel: number | null
+  food: number | null
+  ticket: number | null
+}
+
+export const PLAN_BUDGET_SPLIT_PARTS: Array<{ key: keyof PlanBudgetSplit; label: string }> = [
+  { key: 'transport', label: '交通' },
+  { key: 'hotel', label: '住宿' },
+  { key: 'food', label: '餐饮' },
+  { key: 'ticket', label: '门票' },
+]
+
+function optionalYuan(value: unknown): number | null {
+  if (value == null || value === '') return null
+  const n = Number(value)
+  return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) / 100 : null
+}
+
+/** planMeta.budgetSplit（JSON，键可能缺失/是字符串）→ 干净的四项 */
+export function planBudgetSplitOf(planMeta: Record<string, unknown> | null | undefined): PlanBudgetSplit {
+  const raw = planMeta?.budgetSplit
+  const source = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null
+  return {
+    transport: optionalYuan(source?.transport),
+    hotel: optionalYuan(source?.hotel),
+    food: optionalYuan(source?.food),
+    ticket: optionalYuan(source?.ticket),
+  }
+}
+
+/** 分项合计（都没填 → null）；用于「分项与总额是否对得上」的提示 */
+export function budgetSplitTotal(split: PlanBudgetSplit): number | null {
+  const values = PLAN_BUDGET_SPLIT_PARTS.map((part) => split[part.key]).filter((v): v is number => v != null)
+  if (values.length === 0) return null
+  return Math.round(values.reduce((sum, v) => sum + v, 0) * 100) / 100
+}
+
+/** planMeta 里的出发地（老计划没有 → ''） */
+export function planDepartureCityOf(planMeta: Record<string, unknown> | null | undefined): string {
+  const value = planMeta?.departureCity
+  return value == null ? '' : String(value).trim()
 }
 
 /** 清单进度（0-100），空清单返回 0 */

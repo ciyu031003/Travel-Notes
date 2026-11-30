@@ -14,6 +14,7 @@ import { isItemFilled } from '@/lib/client/plan-collab-store'
 import type { PlanItemRow } from '@/lib/client/plan-collab-types'
 import { usePlanItem, usePlanPeers, usePlanStore } from './plan-collab-context'
 import { PLAN_ITEM_KIND_ICON, PLAN_ITEM_KIND_TONE, moneyLabel, planItemKindOf, wallTimeLabel } from './plan-itinerary-meta'
+import { planItemTicketSummary } from '@/lib/modules/space/plan-item-detail.types'
 
 export function PlanItemCard({
   itemId,
@@ -35,6 +36,8 @@ export function PlanItemCard({
   const time = wallTimeLabel(item.startAt)
   const endTime = wallTimeLabel(item.endAt)
   // 左侧轨道已经显示开始时间，这里只补「到几点 / 地点 / 花销」，避免同一行出现两次 09:00
+  // 交通块额外显示票面摘要（航班号/车次 · 站名 · 座位）：用户「填了高铁票」后要一眼看得到
+  const ticket = kind === 'TRANSPORT' ? planItemTicketSummary(item.detail) : ''
   const meta = [endTime ? '至 ' + endTime : '', item.place, moneyLabel(item.costCents)].filter(Boolean).join(' · ')
 
   const toggle = async (next: boolean) => {
@@ -73,6 +76,7 @@ export function PlanItemCard({
               {item.title && item.title !== '待定' ? item.title : '待定'}
             </span>
             <span className="plan-block-meta">{meta || (filled ? '' : '还没填内容')}</span>
+            {ticket && <span className="plan-block-meta">{ticket}</span>}
           </span>
           {!filled && <span className="plan-block-cta">填内容</span>}
         </button>

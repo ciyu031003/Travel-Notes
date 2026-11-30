@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ShieldAlert } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
 import { LargeTitle } from '@/components/mobile/LargeTitle'
@@ -13,6 +13,7 @@ import { SpaceThemeScope } from '@/components/space/SpaceThemeScope'
 import { SpacePlanSection } from '@/components/space/plans/SpacePlanSection'
 import { SpacePlanDetail } from '@/components/space/plans/SpacePlanDetail'
 import { SpacePlanSkeleton } from '@/components/space/plans/SpacePlanSkeleton'
+import { parsePlanRoute, useLocationSearch } from '@/components/space/plans/use-plan-location'
 // 空间模块视觉层：计划页不在 /space/[slug] 的 layout 下，需要自己引入才拿到
 // .space-plan-progress / .plan-task-label 这些动效类（Next 会去重，不会重复注入）
 import '../space.css'
@@ -31,25 +32,25 @@ type LoadState = 'loading' | 'ready' | 'denied' | 'notfound' | 'unauthenticated'
  *   · 详情：`/space/plans?slug=<spaceSlug>&plan=<planId>`
  * Web 与 App 共用同一份实现，不会出现「网页有、App 没有」的漂移。
  *
+ * ⚠️ 地址栏是**唯一真相**（2026-11 修复「二次进入进不去」）：
+ * 列表与详情是同一条路由，App Router 在 query 变化时**不会重新挂载**页面组件。
+ * 旧实现把 query 读进 useState 且只在 `useEffect(..., [])` 里读一次，于是
+ * 「打开计划 → 返回 → 再点计划」时 URL 变了、state 不变：点进去没反应，
+ * 返回也退不出来（只能刷新 / 等一段时间）。现在改为订阅地址栏（use-plan-location），
+ * slug/planId 每帧从 URL 派生 —— 不存在「只初始化一次」的第二份状态。
+ *
  * 权限仍由服务端裁决：这里只根据 myRole 决定「是否显示创建/编辑入口」，
  * 越权调用会被 API 403。
  */
 export default function SpacePlansPage() {
-  const [slug, setSlug] = useState('')
-  const [planId, setPlanId] = useState<number | null>(null)
-  const [queryReady, setQueryReady] = useState(false)
+  // null = 还没水合（服务端/静态 HTML 阶段）；之后是当前 location.search
+  const search = useLocationSearch()
+  const { slug, planId } = useMemo(() => parsePlanRoute(search), [search])
+  const hydrated = search !== null
+
   const [state, setState] = useState<LoadState>('loading')
   const [data, setData] = useState<SpaceOverview | null>(null)
   const [message, setMessage] = useState('')
-
-  // 静态导出下 window.location.search 是唯一数据来源；必须在客户端读
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search)
-    setSlug(params.get('slug') || '')
-    const rawPlan = parseInt(params.get('plan') || '', 10)
-    setPlanId(Number.isFinite(rawPlan) && rawPlan > 0 ? rawPlan : null)
-    setQueryReady(true)
-  }, [])
 
   const load = useCallback(async () => {
     if (!slug) {
@@ -87,12 +88,22 @@ export default function SpacePlansPage() {
     }
   }, [slug])
 
+  // 只在拿到地址栏后、或 slug 变了时取空间数据；列表↔详情切换沿用同一份空间数据，
+  // 不会因为换计划而整页闪一次骨架。
   useEffect(() => {
-    if (!queryReady) return
+    if (!hydrated) return
     void load()
-  }, [queryReady, load])
+  }, [hydrated, load])
 
-  if (!queryReady) {
+  // 进入/切换计划时回到页面顶部：同路由 query 变化不会触发浏览器的滚动复位，
+  // 从列表中部点进去会停在半截位置（旧实现靠"整页重新挂载"偶然对）。
+  useEffect(() => {
+    if (planId == null) return
+    if (typeof window === 'undefined') return
+    window.scrollTo({ top: 0, behavior: 'auto' })
+  }, [planId])
+
+  if (!hydrated) {
     return (
       <div className="m-gutter pt-2">
         <LargeTitle title="旅行计划" eyebrow="甜途 · 旅行计划" back="/space" />
@@ -175,7 +186,10 @@ export default function SpacePlansPage() {
   return (
     <SpaceThemeScope type={space.spaceType}>
       {planId != null ? (
+        // key=planId：换计划/重进必须整块重建（详情 state、协同 store、Y.Doc 连接都在里面），
+        // 否则会复用上一个计划的 detail 与 WS 连接（旧实现在同路由 query 变化时正是这样）。
         <SpacePlanDetail
+          key={planId}
           spaceId={space.id}
           spaceSlug={space.slug}
           planId={planId}

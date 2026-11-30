@@ -21,6 +21,11 @@ import {
   type UpdatePlanPatch,
 } from './space-plan.repository'
 import type { PlanEngineDay, PlanEngineItem, PlanEngineItinerary, PlanItemKind } from './plan-engine'
+import {
+  detailKey,
+  normalizePlanItemDetail,
+  type PlanItemDetail,
+} from './plan-item-detail.types'
 
 /** 单计划事件一次最多回放多少条（前端 SSE 断线补播的批大小） */
 export const PLAN_EVENT_PAGE_MAX = 200
@@ -45,6 +50,8 @@ export interface SpacePlanItemRecord {
   /** 金额用分 */
   costCents: number | null
   note: string | null
+  /** 交通 / 票务明细（SpacePlanItem.detail JSON；老数据为 null） */
+  detail: PlanItemDetail | null
   done: boolean
   doneBy: string | null
   sortOrder: number
@@ -206,6 +213,7 @@ const ITEM_SELECT = {
   place: true,
   costCents: true,
   note: true,
+  detail: true,
   done: true,
   doneBy: true,
   sortOrder: true,
@@ -244,6 +252,7 @@ function serializeItem(row: ItemRow): SpacePlanItemRecord {
     place: row.place ?? null,
     costCents: row.costCents ?? null,
     note: row.note ?? null,
+    detail: normalizePlanItemDetail(row.detail),
     done: row.done === true,
     doneBy: row.doneBy ?? null,
     sortOrder: row.sortOrder,
@@ -283,6 +292,8 @@ export interface ItemCreateData {
   place: string | null
   costCents: number | null
   note: string | null
+  /** 交通 / 票务明细（null = 清空；undefined = 不写） */
+  detail?: PlanItemDetail | null
   done?: boolean
   mediaIds?: number[]
 }
@@ -295,6 +306,7 @@ export interface ItemUpdateData {
   place?: string | null
   costCents?: number | null
   note?: string | null
+  detail?: PlanItemDetail | null
   done?: boolean
   mediaIds?: number[]
 }
@@ -326,6 +338,8 @@ export interface MaterializedItemInput {
   place?: string | null
   costCents?: number | null
   note?: string | null
+  /** 交通票务明细：JSON 值或 JSON 字符串（Yjs 里按字符串存，兼容老客户端缺省） */
+  detail?: unknown
   done?: boolean | null
   doneBy?: string | null
   sortOrder?: number | null
@@ -529,6 +543,7 @@ export class PrismaSpacePlanCollabRepository {
           place: data.place,
           costCents: data.costCents,
           note: data.note,
+          ...(data.detail === undefined ? {} : { detail: toDetailJson(data.detail) }),
           done: data.done === true,
           doneBy: data.done === true ? actor : null,
           sortOrder,
@@ -567,6 +582,8 @@ export class PrismaSpacePlanCollabRepository {
       if (patch.place !== undefined) data.place = patch.place
       if (patch.costCents !== undefined) data.costCents = patch.costCents
       if (patch.note !== undefined) data.note = patch.note
+      // JSON 列：null 必须用 Prisma.DbNull 才会真正写 NULL（否则被当成 JSON 的 null 值）
+      if (patch.detail !== undefined) data.detail = toDetailJson(patch.detail)
       if (patch.done !== undefined) {
         data.done = patch.done
         data.doneBy = patch.done ? actor : null
@@ -1098,6 +1115,7 @@ export class PrismaSpacePlanCollabRepository {
         place: true,
         costCents: true,
         note: true,
+        detail: true,
         done: true,
         doneBy: true,
         sortOrder: true,
@@ -1119,6 +1137,8 @@ export class PrismaSpacePlanCollabRepository {
           (row) => row.dayId === dayId && row.sortOrder === (asInt(incoming.sortOrder) ?? index) && !usedItemIds.has(row.id),
         )
       }
+      // 交通票务明细：老客户端文档里没有 detail 键 → undefined = 不覆盖已存的值
+      const incomingDetail = incoming.detail === undefined ? undefined : normalizePlanItemDetail(incoming.detail)
       const data = {
         dayId,
         kind: normalizeKind(incoming.kind),
@@ -1128,6 +1148,7 @@ export class PrismaSpacePlanCollabRepository {
         place: asText(incoming.place, 200),
         costCents: asInt(incoming.costCents),
         note: asText(incoming.note, 5000),
+        ...(incomingDetail === undefined ? {} : { detail: toDetailJson(incomingDetail) }),
         done: incoming.done === true,
         doneBy: asText(incoming.doneBy, 255),
         sortOrder: asInt(incoming.sortOrder) ?? index,
@@ -1137,7 +1158,7 @@ export class PrismaSpacePlanCollabRepository {
       if (target && !usedItemIds.has(target.id)) {
         usedItemIds.add(target.id)
         itemId = target.id
-        if (hasItemChanged(target, data)) {
+        if (hasItemChanged(target, data, incomingDetail)) {
           await tx.spacePlanItem.update({
             where: { id: itemId },
             data: { ...data, version: { increment: 1 } },
@@ -1260,6 +1281,15 @@ function normalizeKind(value: string | null | undefined): PlanItemKind {
   return kinds.includes(text) ? text : 'SPOT'
 }
 
+/**
+ * 交通票务 JSON 列写入值：null → Prisma.DbNull（真正写 NULL，而不是 JSON 字面量 null）；
+ * undefined 由调用方提前判掉（= 不写这一列，保留原值）。
+ */
+function toDetailJson(value: PlanItemDetail | null): Prisma.InputJsonValue | typeof Prisma.DbNull {
+  if (value == null) return Prisma.DbNull
+  return value as unknown as Prisma.InputJsonValue
+}
+
 function toDateOrNull(value: string | null | undefined): Date | null {
   if (!value) return null
   const parsed = new Date(value)
@@ -1291,6 +1321,7 @@ function hasItemChanged(
     place: string | null
     costCents: number | null
     note: string | null
+    detail?: unknown
     done: boolean
     doneBy: string | null
     sortOrder: number
@@ -1308,6 +1339,8 @@ function hasItemChanged(
     doneBy: string | null
     sortOrder: number
   },
+  /** 交通票务明细：undefined = 本次快照没带这个键（不比较、不覆盖） */
+  detail?: PlanItemDetail | null,
 ): boolean {
   const sameTime = (a: Date | null, b: Date | null) =>
     (a == null && b == null) || (a != null && b != null && a.getTime() === b.getTime())
@@ -1325,6 +1358,7 @@ function hasItemChanged(
     (row.place ?? null) !== data.place ||
     normCents(row.costCents) !== normCents(data.costCents) ||
     (row.note ?? null) !== data.note ||
+    (detail !== undefined && detailKey(normalizePlanItemDetail(row.detail)) !== detailKey(detail)) ||
     row.done !== data.done ||
     (row.doneBy ?? null) !== data.doneBy ||
     row.sortOrder !== data.sortOrder

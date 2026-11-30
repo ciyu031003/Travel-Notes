@@ -33,6 +33,7 @@ import { prismaSpaceRepository } from './space.repository'
 import { PlanConflictError, PlanValidationError, SpacePlanNotFoundError } from './space-plan-errors'
 import { getCollabWsUrl, issueCollabToken } from './plan-collab-token'
 import { buildItinerary, type PlanEngineItinerary, type PlanItemKind } from './plan-engine'
+import { normalizePlanItemDetail } from './plan-item-detail.types'
 
 const TITLE_MAX = 200
 const PLACE_MAX = 200
@@ -74,6 +75,11 @@ export interface PlanItemInput {
   /** 'YYYY-MM-DDTHH:mm'（墙上时间）或 ISO */
   startAt?: string | null
   endAt?: string | null
+  /**
+   * 交通 / 票务明细（飞机/高铁/火车/自驾/混合 + 航班号或车次 + 站名 + 座位…）。
+   * 只对 TRANSPORT 块有意义，其它类型存了也不展示；null = 清空。
+   */
+  detail?: unknown
   done?: boolean | null
   mediaIds?: number[] | null
 }
@@ -291,6 +297,8 @@ export class SpacePlanCollabService {
       place: normalizeOptionalText(input.place, PLACE_MAX, '地点') ?? null,
       costCents: normalizeCostCents(input.costCents) ?? null,
       note: normalizeOptionalText(input.note, NOTE_MAX, '备注') ?? null,
+      // 票务明细走白名单归一化：未知键被丢掉，超长文案截断，空对象 → null
+      detail: normalizePlanItemDetail(input.detail),
       done: input.done === true,
       mediaIds: await this.resolveMediaIds(spaceId, input.mediaIds),
     })
@@ -319,6 +327,7 @@ export class SpacePlanCollabService {
       ...(input.place === undefined ? {} : { place: normalizeOptionalText(input.place, PLACE_MAX, '地点') ?? null }),
       ...(input.costCents === undefined ? {} : { costCents: normalizeCostCents(input.costCents) ?? null }),
       ...(input.note === undefined ? {} : { note: normalizeOptionalText(input.note, NOTE_MAX, '备注') ?? null }),
+      ...(input.detail === undefined ? {} : { detail: normalizePlanItemDetail(input.detail) }),
       ...(input.done === undefined ? {} : { done: input.done === true }),
       ...(input.mediaIds === undefined ? {} : { mediaIds: await this.resolveMediaIds(spaceId, input.mediaIds) }),
     })

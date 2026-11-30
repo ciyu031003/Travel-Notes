@@ -6,6 +6,8 @@
  * docs/plan-p1-collab-spec.md §2/§3 与 P1a 的 REST 响应为准。
  */
 
+import type { PlanItemDetail } from '@/lib/modules/space/plan-item-detail.types'
+
 export type PlanStatus = 'PLANNING' | 'CONFIRMED' | 'DONE'
 export type PlanTaskKind = 'TODO' | 'PACK' | 'PLACE'
 export type PlanItemKind = 'TRANSPORT' | 'HOTEL' | 'FOOD' | 'SPOT' | 'ACTIVITY' | 'FLEX'
@@ -73,6 +75,8 @@ export interface PlanItemRow {
   /** 金额用分 */
   costCents: number | null
   note: string | null
+  /** 交通 / 票务明细（飞机/高铁/火车/自驾/混合 + 航班号或车次 + 站名 + 座位…）；老数据为 null */
+  detail: PlanItemDetail | null
   done: boolean
   doneBy: string | null
   sortOrder: number

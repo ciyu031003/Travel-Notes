@@ -37,6 +37,13 @@ import {
   yuanTextToCents,
 } from './plan-itinerary-meta'
 import { isItemFilled } from '@/lib/client/plan-collab-store'
+import {
+  PLAN_TRANSPORT_FIELD_LABEL,
+  PLAN_TRANSPORT_MODE_LABEL,
+  PLAN_TRANSPORT_MODES,
+  planTransportModeOf,
+  type PlanItemDetail,
+} from '@/lib/modules/space/plan-item-detail.types'
 
 interface PhotoCandidate {
   id: number
@@ -79,6 +86,9 @@ export function PlanItemEditor({
   const [busy, setBusy] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [costText, setCostText] = useState('')
+  // 交通 / 票务（A）：按所选方式显示对应字段，字段值整体存进 SpacePlanItem.detail
+  const [detail, setDetail] = useState<PlanItemDetail | null>(null)
+  const [mileageText, setMileageText] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [photosOpen, setPhotosOpen] = useState(false)
   const [candidates, setCandidates] = useState<PhotoCandidate[]>([])
@@ -86,6 +96,10 @@ export function PlanItemEditor({
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingCost = useRef<number | null | undefined>(undefined)
+  // 票务字段的「最新草稿」+ 串行保存：onBlur 连续触发时不能拿渲染快照去 patch（会互相覆盖 / 409）
+  const detailRef = useRef<PlanItemDetail | null>(null)
+  const pendingDetailRef = useRef<PlanItemDetail | null | undefined>(undefined)
+  const detailSavingRef = useRef(false)
 
   const editors = peers.filter((peer) => peer.editingItemId === (itemId ?? -1))
 
@@ -93,6 +107,11 @@ export function PlanItemEditor({
   useEffect(() => {
     if (!open || !item) return
     setCostText(centsToYuanText(item.costCents))
+    setDetail(item.detail ?? null)
+    detailRef.current = item.detail ?? null
+    pendingDetailRef.current = undefined
+    detailSavingRef.current = false
+    setMileageText(item.detail?.mileageKm != null ? String(item.detail.mileageKm) : '')
     setConflict(null)
     setError('')
     setBusy(null)
@@ -125,20 +144,76 @@ export function PlanItemEditor({
   )
 
   const patchShort = useCallback(
-    async (patch: { kind?: PlanItemKind; startAt?: string | null; endAt?: string | null; costCents?: number | null; mediaIds?: number[] }, key: string) => {
+    async (
+      patch: {
+        kind?: PlanItemKind
+        startAt?: string | null
+        endAt?: string | null
+        costCents?: number | null
+        detail?: PlanItemDetail | null
+        mediaIds?: number[]
+      },
+      key: string,
+    ) => {
       if (!item) return
       setBusy(key)
       setError('')
       try {
         const result = await store.updateItem(item.id, patch)
-        await handleWriteResult(result)
+        return await handleWriteResult(result)
       } catch (err) {
         setError(err instanceof Error ? err.message : '保存失败')
+        return false
       } finally {
         setBusy(null)
       }
     },
     [item, store, handleWriteResult],
+  )
+
+  /**
+   * 票务字段落库：方式是按钮（点一下立刻写），站名/车次/座位是文本框（onBlur 写）。
+   *
+   * 两个细节：
+   *   · 草稿放在 ref 里 —— onBlur 紧跟 onChange，用渲染时的 detail 闭包会丢最后一次输入；
+   *   · 保存串行化 —— 一次填多个字段时后一次 PATCH 会带着旧 version（409）并把前一次覆盖回去，
+   *     所以排队：同一时间只有一个 detail PATCH 在飞，飞行中来的改动合并成下一次。
+   */
+  const commitDetail = useCallback(
+    (next: PlanItemDetail | null) => {
+      detailRef.current = next
+      setDetail(next)
+      pendingDetailRef.current = next
+      if (detailSavingRef.current) return
+      detailSavingRef.current = true
+      void (async () => {
+        try {
+          while (pendingDetailRef.current !== undefined) {
+            const payload = pendingDetailRef.current
+            pendingDetailRef.current = undefined
+            await patchShort({ detail: payload }, 'detail')
+          }
+        } finally {
+          detailSavingRef.current = false
+        }
+      })()
+    },
+    [patchShort],
+  )
+
+  /** 输入框 onChange：同时更新草稿 ref（onBlur 提交时读到的一定是最新值） */
+  const updateDraft = useCallback((patch: Partial<PlanItemDetail>) => {
+    setDetail((prev) => {
+      const next = { ...(prev ?? {}), ...patch }
+      detailRef.current = next
+      return next
+    })
+  }, [])
+
+  /** 用当前草稿（ref，永远是最新输入）+ 本次改动生成完整 detail */
+  const draftDetail = useCallback(
+    (patch: Partial<PlanItemDetail>): PlanItemDetail => ({ ...(detailRef.current ?? {}), ...patch }),
+    [],
   )
 
   const scheduleCostSave = useCallback(
@@ -285,6 +360,9 @@ export function PlanItemEditor({
   // 块属于某一天，日期以天为准：时间输入只要 HH:mm，避免 390 宽下 datetime-local 被裁
   const dayDate =
     days.find((day) => day.id === item?.dayId)?.date ?? (item?.startAt ? item.startAt.slice(0, 10) : null)
+  // 交通方式决定票务字段的叫法与显示（飞机=航班号+机场，高铁/火车=车次+车站，自驾=路线+里程）
+  const transportMode = planTransportModeOf(detail?.mode)
+  const transportLabels = transportMode ? PLAN_TRANSPORT_FIELD_LABEL[transportMode] : null
 
   const title = useMemo(() => (item ? (isItemFilled(item) ? '编辑这一项' : '填这一项') : '填这一项'), [item])
 
@@ -329,6 +407,9 @@ export function PlanItemEditor({
                   onClick={() => {
                     store.acceptServerRow(conflict)
                     setCostText(centsToYuanText(conflict.current.costCents))
+                    setDetail(conflict.current.detail ?? null)
+                    detailRef.current = conflict.current.detail ?? null
+                    setMileageText(conflict.current.detail?.mileageKm != null ? String(conflict.current.detail.mileageKm) : '')
                     setConflict(null)
                     toast.success('已采用对方的版本')
                   }}
@@ -429,6 +510,126 @@ export function PlanItemEditor({
             {!dayDate && <p className="plan-collab-field-hint">这一天还没有日期，先在「编辑计划信息」里补上日期再排时间。</p>}
           </div>
 
+          {/* 交通 / 票务（只在交通块出现）：先选方式，再填对应字段。
+              出发/到达时间用的是上面的「开始 / 结束」，票价填下面的「票价」——
+              不再另存一份时间与金额，票面和花销永远是同一个数。 */}
+          {item.kind === 'TRANSPORT' && (
+            <div className="plan-editor-section">
+              <p className="plan-editor-label">交通 / 票务</p>
+              <div className="plan-editor-kinds" role="radiogroup" aria-label="交通方式">
+                {PLAN_TRANSPORT_MODES.map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    role="radio"
+                    aria-checked={transportMode === mode}
+                    disabled={busy === 'detail'}
+                    onClick={() => void commitDetail({ ...(detail ?? {}), mode })}
+                    className={cn('plan-editor-kind', transportMode === mode && 'is-active')}
+                  >
+                    <span>{PLAN_TRANSPORT_MODE_LABEL[mode]}</span>
+                  </button>
+                ))}
+              </div>
+              {!transportMode || !transportLabels ? (
+                <p className="plan-collab-field-hint">选一种交通方式，就会出现对应的票务字段（航班号 / 车次 / 车站 / 座位）。</p>
+              ) : transportMode === 'DRIVE' ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <label className="plan-editor-time">
+                    <span className="plan-editor-time-label">自驾路线</span>
+                    <input
+                      className="plan-editor-input"
+                      aria-label="自驾路线"
+                      placeholder="上海 → 莫干山，申嘉湖高速"
+                      value={detail?.route ?? ''}
+                      disabled={busy === 'detail'}
+                      onChange={(e) => updateDraft({ route: e.target.value })}
+                      onBlur={() => void commitDetail(draftDetail({ route: (detail?.route ?? '').trim() || undefined }))}
+                    />
+                  </label>
+                  <label className="plan-editor-time">
+                    <span className="plan-editor-time-label">里程（km）</span>
+                    <input
+                      className="plan-editor-input"
+                      aria-label="自驾里程（公里）"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      step="0.1"
+                      placeholder="可选"
+                      value={mileageText}
+                      disabled={busy === 'detail'}
+                      onChange={(e) => setMileageText(e.target.value)}
+                      onBlur={() => {
+                        const n = Number(mileageText)
+                        const next = mileageText.trim() && Number.isFinite(n) && n >= 0 ? Math.round(n * 10) / 10 : undefined
+                        void commitDetail(draftDetail({ mileageKm: next }))
+                      }}
+                    />
+                  </label>
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="plan-editor-time">
+                      <span className="plan-editor-time-label">{transportLabels.fromStation}</span>
+                      <input
+                        className="plan-editor-input"
+                        aria-label={transportLabels.fromStation}
+                        placeholder={transportMode === 'FLIGHT' ? '浦东机场 T2' : '上海虹桥'}
+                        value={detail?.fromStation ?? ''}
+                        disabled={busy === 'detail'}
+                        onChange={(e) => updateDraft({ fromStation: e.target.value })}
+                        onBlur={() => void commitDetail(draftDetail({ fromStation: (detail?.fromStation ?? '').trim() || undefined }))}
+                      />
+                    </label>
+                    <label className="plan-editor-time">
+                      <span className="plan-editor-time-label">{transportLabels.toStation}</span>
+                      <input
+                        className="plan-editor-input"
+                        aria-label={transportLabels.toStation}
+                        placeholder={transportMode === 'FLIGHT' ? '首都机场 T3' : '杭州东'}
+                        value={detail?.toStation ?? ''}
+                        disabled={busy === 'detail'}
+                        onChange={(e) => updateDraft({ toStation: e.target.value })}
+                        onBlur={() => void commitDetail(draftDetail({ toStation: (detail?.toStation ?? '').trim() || undefined }))}
+                      />
+                    </label>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label className="plan-editor-time">
+                      <span className="plan-editor-time-label">{transportLabels.carrierNo}</span>
+                      <input
+                        className="plan-editor-input"
+                        aria-label={transportLabels.carrierNo}
+                        placeholder={transportMode === 'FLIGHT' ? 'MU5101' : 'G7301'}
+                        value={detail?.carrierNo ?? ''}
+                        disabled={busy === 'detail'}
+                        onChange={(e) => updateDraft({ carrierNo: e.target.value })}
+                        onBlur={() => void commitDetail(draftDetail({ carrierNo: (detail?.carrierNo ?? '').trim() || undefined }))}
+                      />
+                    </label>
+                    {transportLabels.showSeat && (
+                      <label className="plan-editor-time">
+                        <span className="plan-editor-time-label">座位</span>
+                        <input
+                          className="plan-editor-input"
+                          aria-label="座位"
+                          placeholder="二等座 5车12F"
+                          value={detail?.seat ?? ''}
+                          disabled={busy === 'detail'}
+                          onChange={(e) => updateDraft({ seat: e.target.value })}
+                          onBlur={() => void commitDetail(draftDetail({ seat: (detail?.seat ?? '').trim() || undefined }))}
+                        />
+                      </label>
+                    )}
+                  </div>
+                </>
+              )}
+              <p className="plan-collab-field-hint">时间用上面的「开始 / 结束」，票价用下面的「票价」；转旅行记录时会一起写进行程备注。</p>
+            </div>
+          )}
+
           <CollabTextArea
             itemId={item.id}
             field="place"
@@ -439,9 +640,9 @@ export function PlanItemEditor({
             multiline={false}
           />
 
-          {/* 花销 */}
+          {/* 花销 / 交通块的票价：同一个字段（costCents），只是叫法随类型变 */}
           <div className="plan-editor-section">
-            <p className="plan-editor-label">花销（元）</p>
+            <p className="plan-editor-label">{item.kind === 'TRANSPORT' ? '票价（元）' : '花销（元）'}</p>
             <div className="flex items-center gap-2">
               <input
                 type="number"
@@ -449,7 +650,7 @@ export function PlanItemEditor({
                 min={0}
                 step="1"
                 className="plan-editor-input flex-1"
-                aria-label="这一项的花销（元）"
+                aria-label={item.kind === 'TRANSPORT' ? '这一程的票价（元）' : '这一项的花销（元）'}
                 placeholder="不填也可以"
                 value={costText}
                 onChange={(event) => scheduleCostSave(event.target.value)}

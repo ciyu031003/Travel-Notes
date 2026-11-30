@@ -32,6 +32,7 @@ import type {
   PlanItemRow,
   PlanPeer,
 } from './plan-collab-types'
+import { detailKey, normalizePlanItemDetail } from '@/lib/modules/space/plan-item-detail.types'
 
 export type PlanTextField = 'title' | 'place' | 'note'
 export const PLAN_TEXT_FIELDS: PlanTextField[] = ['title', 'place', 'note']
@@ -102,6 +103,8 @@ function itemToYMap(item: PlanItemRow): Y.Map<unknown> {
   map.set('place', makeText(item.place || ''))
   map.set('note', makeText(item.note || ''))
   map.set('costCents', item.costCents)
+  // 票务明细按 JSON 字符串存（Y.Map 值是普适标量/对象都行，但统一成字符串便于比较与兼容旧客户端）
+  map.set('detail', detailKey(item.detail))
   map.set('done', item.done === true)
   map.set('doneBy', item.doneBy)
   map.set('sortOrder', item.sortOrder)
@@ -123,6 +126,7 @@ function syncMapFromRow(map: Y.Map<unknown>, row: PlanItemRow, forceText: boolea
   setIfChanged('startAt', row.startAt)
   setIfChanged('endAt', row.endAt)
   setIfChanged('costCents', row.costCents)
+  setIfChanged('detail', detailKey(row.detail))
   setIfChanged('done', row.done === true)
   setIfChanged('doneBy', row.doneBy)
   setIfChanged('sortOrder', row.sortOrder)
@@ -462,6 +466,7 @@ export class PlanCollabClient {
       place: stringOrNull(textOf(map.get('place'))) === null ? null : textOf(map.get('place')),
       costCents: numberOrNull(map.get('costCents')),
       note: stringOrNull(textOf(map.get('note'))),
+      detail: normalizePlanItemDetail(map.get('detail')),
       done: map.get('done') === true,
       doneBy: stringOrNull(map.get('doneBy')),
       sortOrder: numberOrNull(map.get('sortOrder')) ?? 0,
@@ -499,6 +504,35 @@ export class PlanCollabClient {
     }
     this.doc.transact(() => {
       syncMapFromRow(existing, row, options.forceText === true)
+    })
+  }
+
+  /**
+   * 计划级元信息（出发地 / 交通方式 / 预算分项 / 引擎版本）同步进协作文档。
+   *
+   * 预算改动走 REST PATCH（服务端同事务追加 plan.update 事件），成功后由 store 调这里
+   * 把 planMeta 写进 Y.Map('meta')，多人界面的「预算 / 分项」不会各看各的。
+   * 整体替换语义：文档里有、新 meta 里没有的键要删掉（例如清空预算分项）。
+   */
+  applyPlanMeta(meta: Record<string, unknown> | null): void {
+    if (this.destroyed) return
+    const yMeta = this.doc.getMap<unknown>('meta')
+    const next = meta ?? {}
+    const serialized = (value: unknown): string => {
+      try {
+        return JSON.stringify(value) ?? 'null'
+      } catch {
+        return 'null'
+      }
+    }
+    this.doc.transact(() => {
+      for (const key of Array.from(yMeta.keys())) {
+        if (!(key in next)) yMeta.delete(key)
+      }
+      for (const [key, value] of Object.entries(next)) {
+        if (value === undefined) continue
+        if (serialized(yMeta.get(key)) !== serialized(value)) yMeta.set(key, value)
+      }
     })
   }
 

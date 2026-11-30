@@ -116,7 +116,7 @@ describe('buildItinerary · 第 1 天与最后一天（R2 / R4）', () => {
   })
 
   it('到达不早于 12:00（高铁 12:20）不插 FLEX', () => {
-    const day1 = buildItinerary({ ...base, transportMode: 'TRAIN' }).days[0]
+    const day1 = buildItinerary({ ...base, transportMode: 'HSR' }).days[0]
     expect(day1.items.some((item) => item.kind === 'FLEX')).toBe(false)
   })
 
@@ -139,7 +139,8 @@ describe('buildItinerary · 第 1 天与最后一天（R2 / R4）', () => {
 describe('buildItinerary · 交通方式（R2）', () => {
   it.each([
     ['FLIGHT', '航班', '2026-12-06T11:20'],
-    ['TRAIN', '高铁', '2026-12-06T12:20'],
+    ['HSR', '高铁', '2026-12-06T12:20'],
+    ['TRAIN', '火车', '2026-12-06T13:10'],
     ['DRIVE', '自驾', '2026-12-06T13:00'],
     ['MIXED', '高铁 + 当地交通', '2026-12-06T12:30'],
   ])('%s：标题含「%s」，到达 %s', (mode, label, arrive) => {
@@ -148,7 +149,7 @@ describe('buildItinerary · 交通方式（R2）', () => {
     expect(day1.items[0].endAt).toBe(arrive)
   })
 
-  it('未知交通方式回落 TRAIN（默认）', () => {
+  it('未知交通方式回落 HSR（默认高铁）', () => {
     const day1 = buildItinerary({ ...base, transportMode: 'ROCKET' as never }).days[0]
     expect(day1.items[0].title).toBe('上海 → 杭州（高铁）')
   })
