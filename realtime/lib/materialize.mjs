@@ -149,6 +149,8 @@ export function materializeDoc(doc) {
       doneBy: toTrimmedStringOrNull(item.doneBy),
       sortOrder: explicitOrder ?? nextIndex,
       mediaIds: mediaIdsOf(item.mediaIds),
+      // 块级票务/交通明细（飞机/高铁/火车/自驾）：透传 JSON，缺键由 app 侧合并时忽略
+      detail: item.detail == null ? null : asPlainObject(item.detail),
     });
   });
 

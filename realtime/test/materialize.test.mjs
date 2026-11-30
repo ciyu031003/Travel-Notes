@@ -69,6 +69,35 @@ function buildDoc() {
 }
 
 describe('materializeDoc', () => {
+  it('块级 detail（票务/交通明细）原样透传，缺失时为 null', () => {
+    const doc = new Y.Doc();
+    const days = doc.getArray('days');
+    const items = doc.getMap('items');
+    const day = new Y.Map();
+    day.set('id', 'd1');
+    const a = new Y.Map();
+    a.set('id', 'a');
+    a.set('dayId', 'd1');
+    a.set('title', '高铁');
+    const d = new Y.Map();
+    d.set('mode', 'HSR');
+    d.set('carrierNo', 'G1655');
+    d.set('fromStation', '上海虹桥');
+    d.set('toStation', '景德镇北');
+    d.set('seat', '二等座 8车16F');
+    a.set('detail', d);
+    const b = new Y.Map();
+    b.set('id', 'b');
+    b.set('dayId', 'd1');
+    b.set('title', '无明细');
+    doc.transact(() => { days.push([day]); items.set('a', a); items.set('b', b); });
+    const rows = materializeDoc(doc);
+    const byId = Object.fromEntries(rows.items.map((item) => [item.id, item]));
+    expect(byId.a.detail).toMatchObject({ mode: 'HSR', carrierNo: 'G1655', fromStation: '上海虹桥', toStation: '景德镇北' });
+    expect(byId.b.detail).toBe(null);
+    doc.destroy();
+  });
+
   it('costCents 为 null / undefined / 空串时保持 null（不能写成 0，否则行数据与文档不一致 → 反复 409）', () => {
     const doc = new Y.Doc();
     const days = doc.getArray('days');
