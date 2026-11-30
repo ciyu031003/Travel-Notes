@@ -4,7 +4,7 @@ import { useCallback, useState } from 'react'
 import { RefreshCw, Check, Download } from 'lucide-react'
 import { Icon } from '@/components/mobile/Icon'
 import { Loader } from '@/components/mobile/Loader'
-import { DrawerRow } from '@/components/mobile/SideDrawer'
+import { ListRow } from '@/components/mobile/ListRow'
 import { apiUrl } from '@/lib/api-base'
 import { toast } from '@/lib/mobile/toast-store'
 import { hapticLight, hapticSuccess } from '@/lib/mobile/haptics'
@@ -13,9 +13,9 @@ import { isNativePlatform } from '@/lib/modules/offline/platform'
 import { appUpdater, appUpdaterSupported } from '@/lib/modules/offline/app-updater'
 
 /**
- * 「检测更新」抽屉行（2026-10-12 新增）
+ * 「检测更新」列表行（2026-10-12 新增；2026-12-01 抽屉移除后改为页面内列表行）
  * ============================================================================
- * 需求：我的 → 右上角三横线半屏抽屉里，加一行可手动检测版本更新，并显示当前版本。
+ * 需求：我的 → 记录/设置区里，加一行可手动检测版本更新，并显示当前版本。
  *
  * 与 AppUpdatePrompt 的分工：
  *   · AppUpdatePrompt 是**自动**的：原生壳启动时发现新版就弹全屏提示；
@@ -97,7 +97,7 @@ export default function VersionCheckRow() {
   )
 
   return (
-    <DrawerRow
+    <ListRow
       icon={RefreshCw}
       title={installing ? '正在下载更新…' : checking ? '正在检测…' : '检测更新'}
       description={upToDate ? `当前 ${current} · 已是最新` : `当前版本 ${current}`}

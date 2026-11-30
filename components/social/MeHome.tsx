@@ -4,40 +4,32 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import {
+  Bell,
+  Bookmark,
   CalendarDays,
-  CalendarHeart,
   ChartColumn,
   ChevronRight,
+  Clock,
   Download,
   Images,
   LogOut,
   NotebookPen,
-  RefreshCw,
-  Route,
-  Settings,
-  ShieldCheck,
-  Sparkles,
-  Users,
-  Bell,
-  Bookmark,
-  Compass,
   Plane,
-  Clock,
-  Menu,
-  Moon,
+  RefreshCw,
+  Settings,
+  Sparkles,
   Ticket,
+  Users,
 } from 'lucide-react'
-import SocialThemeToggle from '@/components/social/SocialThemeToggle'
 import ProfileHero from '@/components/social/ProfileHero'
 import { Modal } from '@/components/ui/Modal'
 import { apiUrl } from '@/lib/api-base'
 import { performLogout } from '@/lib/client/logout'
-import { isMobileShell, spaceDetailHref, travelDetailHref } from '@/lib/routes'
+import { spaceDetailHref, travelDetailHref } from '@/lib/routes'
 import { PullToRefresh } from '@/components/mobile/PullToRefresh'
-import { SideDrawer, DrawerSection, DrawerRow } from '@/components/mobile/SideDrawer'
+import { ListSection, ListRow } from '@/components/mobile/ListRow'
 import VersionCheckRow from '@/components/mobile/VersionCheckRow'
 import ExportArchiveDialog from '@/components/me/ExportArchiveDialog'
-import { IconBadge } from '@/components/mobile/IconBadge'
 import { Icon } from '@/components/mobile/Icon'
 import { base64ToBytes, extFromMime } from '@/lib/media/pick-image'
 import { spaceTypeIconOf, spaceTypeLabelOf } from '@/lib/mobile/space-system'
@@ -50,9 +42,17 @@ import type { SpaceCardData } from '@/components/space/SpaceCard'
  * 因此删掉了「我的旅行故事」瀑布流与「我的记忆」四宫格 —— 旅行内容在 `/travel`、
  * 画册在 `/album`、旅行圈在 `/circle`，「我的」只留：
  *   ① 档案头图（头像 / 名号 / 三统计）
- *   ② 我的空间（情侣/家人/朋友一起经营）
- *   ③ 记录（原首页「更多玩法」搬来：时间线 / 碎碎念 / 数据看板 / 收藏 / 旅行圈）
- *   ④ 设置（通知 / 数据同步 / 导出 / 账号 / 退出）
+ *   ② 快捷区（票据 / 收藏 / 通知 / 看板）
+ *   ③ 我的空间（情侣/家人/朋友一起经营）
+ *   ④ 记录与设置（常驻页面内的两段列表，见「E · 我的页精简」）
+ *
+ * 2026-12-01（E · 我的页精简）：右上角三横线打开的**半屏抽屉整体移除**。
+ * 原因：抽屉里的「数据看板 / 通知 / 票据 / 收藏」与页面快捷区完全重复，而
+ * 它带的是**整层浮层**（遮罩 + 焦点陷阱 + 一层 portal）—— 为了几个重复入口，
+ * 用户每次都要多一步，并且抽屉里独特的入口（画册 / 时间线 / 碎碎念 / 设置）
+ * 在页面里再没有别的落点。现在把这些**不重复**的入口直接铺回页面（记录 / 设置两段），
+ * 其余（相册锁 / 深夜模式 / 导出 / 管理后台 / 版本 / 退出）统一收口到 `/me/settings`，
+ * 同一件事只留一个入口 —— 页面里不再有第二份「看板/通知」。
  *
  * 口径修复见 `lib/modules/social/profile.service.ts`：那三个统计数字此前读的是旧文章表
  * （`Post(type='travel')`），App 里建的旅行一个都没算进去。
@@ -108,8 +108,6 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
   const router = useRouter()
   const [profile, setProfile] = useState<MeProfile>(initial)
   const [unread, setUnread] = useState(0)
-  /** 右上角 ≡ 打开的右侧半屏抽屉（记录 / 设置 / 外观 / 退出） */
-  const [drawerOpen, setDrawerOpen] = useState(false)
   const [showEdit, setShowEdit] = useState(false)
   const [nickname, setNickname] = useState(initial.nickname || '')
   const [bio, setBio] = useState(initial.bio || '')
@@ -142,12 +140,6 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
 
   const displayName = profile.nickname || profile.username
   const bioText = profile.bio || DEFAULT_BIO
-  /**
-   * 是否运行在「本地壳」（Capacitor 静态导出）。
-   * 用途：隐藏只存在于 Web 构建里的入口（`/admin/**` 没有打进移动端包）。
-   * 该值是构建期内联的常量，不会在客户端 hydration 时变化。
-   */
-  const native = isMobileShell()
 
   useEffect(() => {
     fetch(apiUrl('/api/social/notifications?page=1&pageSize=1'), { credentials: 'include' })
@@ -277,7 +269,6 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
    */
   const [exportOpen, setExportOpen] = useState(false)
   const exportArchive = () => {
-    setDrawerOpen(false)
     setExportOpen(true)
   }
 
@@ -324,14 +315,6 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
                 <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--danger)] ring-2 ring-[var(--ui-social-surface)]" />
               )}
             </Link>
-            <button
-              type="button"
-              aria-label="设置与记录入口"
-              onClick={() => setDrawerOpen(true)}
-              className="m-pressable flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--ui-social-surface)] text-[var(--ui-social-muted)] ring-1 ring-[var(--ui-social-line)]"
-            >
-              <Icon icon={Menu} size="md" />
-            </button>
           </header>
 
           <header className="mb-5 hidden items-center justify-between gap-3 md:flex">
@@ -350,14 +333,6 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
                   <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--ui-social-accent)]" />
                 )}
               </Link>
-              <button
-                type="button"
-                aria-label="设置与记录入口"
-                onClick={() => setDrawerOpen(true)}
-                className="flex h-11 w-11 items-center justify-center rounded-full text-[var(--ui-social-muted)] ring-1 ring-[var(--ui-social-line)] transition hover:text-[var(--ui-social-text)]"
-              >
-                <Icon icon={Menu} size="md" />
-              </button>
             </div>
           </header>
 
@@ -396,8 +371,13 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
             />
           </section>
 
-          {/* 四宫格快捷入口：收藏 / 通知 / 空间 / 看板 */}
-          <section className="m-enter mt-4 grid grid-cols-5 gap-2 md:hidden">
+          {/*
+            快捷区：票据 / 收藏 / 通知 / 看板。
+            「空间」入口删除（E 需求）：下面「我的空间」区块已经有完整列表，
+            同一个页面里再放一个「空间」快捷按钮只会把视线从列表上带走。
+            删掉后按四列重新排布，不留空位。
+          */}
+          <section className="m-enter mt-4 grid grid-cols-4 gap-2 md:hidden">
             {/* 旅程票据夹：每段归档旅程自动生成的机票/高铁票/火车票 */}
             <Link href="/tickets" className="m2-quick">
               <span className="m2-icon-box m2-tone-peach">
@@ -421,12 +401,6 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
                 )}
               </span>
               <span className="m2-quick-label">通知</span>
-            </Link>
-            <Link href="/space" className="m2-quick">
-              <span className="m2-icon-box m2-tone-lavender">
-                <Icon icon={Users} size="md" />
-              </span>
-              <span className="m2-quick-label">空间</span>
             </Link>
             <Link href="/dashboard" className="m2-quick">
               <span className="m2-icon-box m2-tone-mint">
@@ -560,6 +534,72 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
             </section>
           )}
 
+          {/*
+            记录与设置：常驻页面内的两段列表（替代原先右上角三横线抽屉）。
+            只放**页面上没有重复入口**的几项：
+              · 「票据 / 收藏 / 通知 / 看板」快捷区已有，不再重复；
+              · 「旅行圈 / 旅程」在底部 tab，也不再重复；
+              · 相册锁 / 深夜模式 / 管理后台 / 版本 / 退出统一收口在 /me/settings。
+          */}
+          <ListSection title="记录" flush className="m-enter mt-6">
+            <ListRow
+              icon={Images}
+              tone="blush"
+              title="旅行画册"
+              description="把每一段旅程装订成册"
+              href="/album"
+            />
+            <ListRow
+              icon={CalendarDays}
+              tone="sun"
+              title="时间线"
+              description="按年份回顾走过的路"
+              href="/timeline"
+            />
+            <ListRow
+              icon={NotebookPen}
+              tone="clay"
+              title="碎碎念"
+              description="路上的心情与灵感"
+              href="/moments"
+            />
+          </ListSection>
+
+          <ListSection title="设置" flush className="m-enter mt-6">
+            <ListRow
+              icon={Settings}
+              tone="accent"
+              title="账号设置"
+              description="资料、密码、纪念日与深夜模式"
+              href="/me/settings"
+            />
+            <ListRow
+              icon={RefreshCw}
+              tone="neutral"
+              title="数据与同步"
+              description="离线内容与同步状态"
+              href="/sync"
+            />
+            <ListRow
+              icon={Download}
+              tone="clay"
+              title="导出记忆档案"
+              description="选一次旅行，导出成分享卡片或完整档案"
+              onClick={exportArchive}
+            />
+            {/* 版本：显示当前版本 + 手动检测更新（原先只在抽屉「关于」里） */}
+            <VersionCheckRow />
+          </ListSection>
+
+          <button
+            type="button"
+            onClick={logout}
+            className="m-press m-enter mt-6 flex w-full items-center justify-center gap-2 rounded-[var(--m-radius-card)] bg-[var(--ui-social-surface)] py-3.5 text-[13px] font-medium text-[var(--ui-social-muted)] ring-1 ring-[var(--ui-social-line)]"
+          >
+            <Icon icon={LogOut} size="sm" />
+            退出登录
+          </button>
+
           {error && <p className="mt-4 px-1 text-sm text-[var(--danger-soft)]">{error}</p>}
 
           <p className="mt-4 text-center text-[11px] text-[var(--ui-social-muted)]">
@@ -568,105 +608,6 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
           </p>
         </PullToRefresh>
       </div>
-
-      {/*
-        右侧半屏抽屉：记录 + 设置 + 外观 + 退出登录。
-        从页面主体搬进来，页面只留旅行档案（头图/统计/最近旅行/同行者）。
-      */}
-      <SideDrawer
-        open={drawerOpen}
-        onClose={() => setDrawerOpen(false)}
-        title="记录与设置"
-        className="text-[var(--m-text)]"
-        footer={
-          <button
-            type="button"
-            onClick={logout}
-            className="m-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--m-surface-2)] py-3 text-[14px] font-medium text-[var(--m-muted)]"
-          >
-            <Icon icon={LogOut} size="sm" />
-            退出登录
-          </button>
-        }
-      >
-        <DrawerSection title="记录">
-          <DrawerRow icon={Route} title="我的旅行" href="/travel" onClick={() => setDrawerOpen(false)} />
-          <DrawerRow icon={Ticket} title="旅程票据" href="/tickets" onClick={() => setDrawerOpen(false)} />
-          <DrawerRow icon={Images} title="旅行画册" href="/album" onClick={() => setDrawerOpen(false)} />
-          <DrawerRow icon={CalendarDays} title="时间线" href="/timeline" onClick={() => setDrawerOpen(false)} />
-          <DrawerRow icon={NotebookPen} title="碎碎念" href="/moments" onClick={() => setDrawerOpen(false)} />
-          <DrawerRow icon={ChartColumn} title="数据看板" href="/dashboard" onClick={() => setDrawerOpen(false)} />
-          <DrawerRow icon={Bookmark} title="我的收藏" href="/me/favorites" onClick={() => setDrawerOpen(false)} />
-          <DrawerRow icon={Compass} title="旅行圈" href="/circle" onClick={() => setDrawerOpen(false)} />
-        </DrawerSection>
-
-        <DrawerSection title="设置">
-          <DrawerRow
-            icon={Bell}
-            title="通知"
-            description={unread > 0 ? `${unread} 条未读` : '评论、点赞与关注'}
-            href="/me/notifications"
-            onClick={() => setDrawerOpen(false)}
-          />
-          <DrawerRow
-            icon={CalendarHeart}
-            title="纪念日与相册锁"
-            description="相册解锁口令就是这一天的日期"
-            href="/me/album-lock"
-            onClick={() => setDrawerOpen(false)}
-          />
-          <DrawerRow
-            icon={RefreshCw}
-            title="数据与同步"
-            description="离线内容与同步状态"
-            href="/sync"
-            onClick={() => setDrawerOpen(false)}
-          />
-          <DrawerRow
-            icon={Download}
-            title="导出记忆档案"
-            description="选一次旅行，导出成分享卡片或完整档案"
-            onClick={exportArchive}
-          />
-          {/*
-            账号设置：走**移动端也有**的 /me/settings。
-            原先直接链到 /admin/settings —— 而 /admin 在原生壳里没有打包，
-            点进去是空白兜底页（真机反馈"点账号设置直接回首页、底部 tab 也没了"）。
-          */}
-          <DrawerRow
-            icon={Settings}
-            title="账号设置"
-            description="密码、邮箱与账号信息"
-            href="/me/settings"
-            onClick={() => setDrawerOpen(false)}
-          />
-          {/*
-            管理后台只在 Web 显示：重度桌面界面（左侧栏 + 表格），原生壳没打包。
-          */}
-          {profile.capabilities.isOwner && !native && (
-            <DrawerRow
-              icon={ShieldCheck}
-              title="管理后台"
-              description="内容、成员与审计日志"
-              href="/admin"
-              onClick={() => setDrawerOpen(false)}
-            />
-          )}
-        </DrawerSection>
-
-        <DrawerSection title="外观">
-          <div className="m-pressable flex min-h-[56px] w-full items-center gap-3 px-4 py-2.5">
-            <IconBadge icon={Moon} tone="sun" />
-            <span className="m-body min-w-0 flex-1 font-medium text-[var(--m-text)]">主题</span>
-            <SocialThemeToggle />
-          </div>
-        </DrawerSection>
-
-        {/* 版本：显示当前版本 + 手动检测更新（需求：抽屉里加一行） */}
-        <DrawerSection title="关于">
-          <VersionCheckRow />
-        </DrawerSection>
-      </SideDrawer>
 
       {/* 导出记忆档案：居中弹窗（选旅行 → 选形式 → 选保存位置） */}
       {exportOpen && <ExportArchiveDialog onClose={() => setExportOpen(false)} />}

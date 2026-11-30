@@ -14,9 +14,6 @@ import {
   BookOpen,
   PenLine,
   Search,
-  Wallet,
-  Camera,
-  Plus,
   Plane,
   CheckCircle2,
 } from 'lucide-react'
@@ -361,14 +358,17 @@ export default function HomeMobile({
     }
   }, [])
 
-  /** 快捷入口：全部复用现有能力；没有进行中旅程时统一落到“新建旅程” */
-  const quickHref = (hash: string) => (active ? `${travelDetailHref(active.slug)}${hash}` : '/travel/new')
-  const quickActions = [
-    { icon: PenLine, label: '记一笔', href: quickHref(''), tone: 'm2-tone-pink' },
-    { icon: Camera, label: '传照片', href: quickHref('#album'), tone: 'm2-tone-peach' },
-    { icon: Wallet, label: '记花费', href: quickHref('#expense'), tone: 'm2-tone-mint' },
-    { icon: Plane, label: '新旅程', href: '/travel/new', tone: 'm2-tone-sky' },
-  ]
+  /**
+   * 记录入口（唯一）。
+   *
+   * 需求（E）：原先的「记一笔 / 传照片 / 记花费 / 新旅程」四个快捷入口，前三个都
+   * 只是在给同一条「未归档旅程」的详情页不同页签打锚点（#album / #expense），第四个
+   * 才是「新建」。用户得先猜哪个按钮才对，四个按钮却常落到同一页。
+   * 现在合并成**一个**主入口，落的点是确定的：
+   *   · 有未归档旅程 → 直接进那条旅程的详情（记一笔、传照片、记花费都在里面）；
+   *   · 没有 → 进 /travel/new 新建一段旅程。
+   */
+  const recordHref = active ? travelDetailHref(active.slug) : '/travel/new'
 
   return (
     <div className="relative m-mobile-page m-bottom-nav-safe m2-screen m2-screen-home text-[var(--m-text)]">
@@ -399,9 +399,39 @@ export default function HomeMobile({
           </header>
 
           <main className="m2-gutter space-y-6 pb-8">
-            {/* ── 进行中的旅行：Hero 大卡 + 其余旅程紧凑卡 ── */}
+            {/* ── 记录入口（唯一）：页面第一屏唯一的"记一笔"落点 ──
+                有未归档旅程 → 直接进那条旅程（记一笔 / 传照片 / 记花费都在里面）；
+                没有 → 进 /travel/new。文案与 aria-label 都随状态变，见 recordHref。 */}
+            <section>
+              <Link
+                href={recordHref}
+                aria-label={active ? `继续记录《${active.title}》，进入这段旅程` : '开始记录：新建一段旅程'}
+                className="lg-card m-press flex items-center gap-3 px-4 py-3.5"
+              >
+                <span className="m2-icon-box m2-tone-pink">
+                  <Icon icon={active ? PenLine : Plane} size="md" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-bold leading-tight">
+                    {active ? '继续记录' : '开始记录'}
+                  </span>
+                  <span className="mt-0.5 block truncate text-[11px] text-[var(--m-muted)]">
+                    {active ? '记一笔 · 传照片 · 记花费' : '新建一段旅程，把路上的风景收进来'}
+                  </span>
+                </span>
+                <Icon icon={ArrowRight} size="md" tone="faint" />
+              </Link>
+            </section>
+
+            {/* ── 还未归档：Hero 大卡 + 其余旅程紧凑卡（主入口的落点） ── */}
             {active && (
               <section>
+                <div className="m2-section-head">
+                  <h2 className="m2-section-title">还未归档</h2>
+                  <span className="text-[11px] font-semibold text-[var(--m-faint)]">
+                    {draftTravels.length > 1 ? `${draftTravels.length} 段 · 点开继续记录` : '点开继续记录'}
+                  </span>
+                </div>
                 <article className="m2-hero-card">
                   <div className="m2-hero-img h-[286px]">
                     {active.cover ? (
@@ -438,7 +468,7 @@ export default function HomeMobile({
                           className="m-press inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] bg-white text-[14px] font-semibold text-[var(--m-tone-accent-fg)]"
                         >
                           <Icon icon={PenLine} size="sm" />
-                          继续记录
+                          打开旅程
                         </Link>
                         <button
                           type="button"
@@ -501,18 +531,6 @@ export default function HomeMobile({
                 )}
               </section>
             )}
-
-            {/* ── 四宫格快捷入口：记录动作集中在拇指热区 ── */}
-            <section className="grid grid-cols-4 gap-2">
-              {quickActions.map((item) => (
-                <Link key={item.label} href={item.href} className="m2-quick">
-                  <span className={`m2-icon-box ${item.tone}`}>
-                    <Icon icon={item.icon} size="md" />
-                  </span>
-                  <span className="m2-quick-label">{item.label}</span>
-                </Link>
-              ))}
-            </section>
 
             {/* ── 旅行足迹：统计 + 地图预览 ── */}
             <section className="m2-card overflow-hidden">
@@ -610,14 +628,6 @@ export default function HomeMobile({
                       <p className="mt-1.5 px-1 text-[11px] text-[var(--m-faint)]">{post.date ? post.date.slice(0, 10) : ''}</p>
                     </Link>
                   ))}
-
-                  <Link
-                    href="/travel/new"
-                    className="flex h-[148px] w-[150px] flex-none flex-col items-center justify-center gap-2 rounded-[18px] border border-dashed border-[var(--m-line-strong)] text-[var(--m-faint)]"
-                  >
-                    <Icon icon={Plus} size="md" />
-                    <span className="text-[11px] font-semibold">记录新旅程</span>
-                  </Link>
                 </div>
               )}
             </section>
