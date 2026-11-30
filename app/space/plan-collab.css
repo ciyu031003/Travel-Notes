@@ -575,6 +575,21 @@
   line-height: 20px;
   color: var(--ui-social-muted);
 }
+.plan-empty-days-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+.plan-empty-days-hint {
+  margin: 10px auto 0;
+  max-width: 300px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ui-social-faint);
+}
 
 /* ── 出行清单（折叠） ─────────────────────────────────────────────────── */
 .plan-checklist {
@@ -802,38 +817,50 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.55),
     inset 0 -1px 0 rgba(255, 255, 255, 0.16);
 }
-/* 暗色：blush/clay 在暗色皮肤里是浅色（直接铺会变成浅桃色 + 白字，对比度不够），
-   和底色混合压深，得到「暗玫瑰 → 酒红」，文字仍旧用亮的 --ui-mobile-text */
+/* 暗色：夜色 + 樱花粉微光（P2 遗留收尾）
+   旧版把 blush/clay 和暗底混合 → 「暗玫瑰棕」：clay 占比高时发褐，色相脏。
+   现在两端都不再用 clay：
+     · a = 紫调夜色（tone-lavender-bg 压深，干净的 night violet）
+     · b = 樱花粉收尾（--ui-mobile-accent 30% + 底色）
+   白字 --ui-mobile-text 在 a/b 两端对比度约 15:1 / 9.5:1，叠上粉色微光后最差处仍 >5:1（≥4.5）。 */
 html.dark .plan-convert-card {
-  --pc-conv-a: color-mix(in srgb, var(--ui-mobile-blush) 34%, var(--ui-mobile-bg));
-  --pc-conv-b: color-mix(in srgb, var(--ui-mobile-clay) 46%, var(--ui-mobile-bg));
+  --pc-conv-a: color-mix(in srgb, var(--ui-mobile-tone-lavender-bg) 64%, var(--ui-mobile-bg));
+  --pc-conv-b: color-mix(in srgb, var(--ui-mobile-accent) 30%, var(--ui-mobile-bg));
   --pc-conv-ink: var(--ui-mobile-text);
   --pc-conv-ink-soft: color-mix(in srgb, var(--ui-mobile-text) 82%, transparent);
   box-shadow:
-    0 18px 44px -22px rgba(0, 0, 0, 0.6),
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+    0 18px 44px -22px rgba(0, 0, 0, 0.62),
+    inset 0 1px 0 color-mix(in srgb, var(--ui-mobile-accent-strong) 22%, transparent),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.22);
+}
+/* 暗色高光：樱花粉微光。白高光会把粉紫洗成灰粉，还会把白字的对比度压到 4.5 以下 */
+html.dark .plan-convert-glow {
+  background-image:
+    radial-gradient(42% 58% at 24% 16%, color-mix(in srgb, var(--ui-mobile-accent-strong) 26%, transparent) 0%, transparent 70%),
+    radial-gradient(34% 46% at 80% 6%, color-mix(in srgb, var(--ui-mobile-accent) 20%, transparent) 0%, transparent 72%);
+  filter: blur(22px) saturate(130%);
+  opacity: 0.68;
 }
 html.dark .plan-convert-cta,
 html.dark .plan-convert-link {
-  background: rgba(255, 255, 255, 0.14);
+  background: color-mix(in srgb, var(--ui-mobile-accent-strong) 20%, transparent);
   box-shadow:
     0 12px 26px -14px rgba(0, 0, 0, 0.55),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+    inset 0 0 0 1px color-mix(in srgb, var(--ui-mobile-accent-strong) 36%, transparent);
 }
 html.dark .plan-convert-cta.is-ghost {
-  background: rgba(255, 255, 255, 0.07);
+  background: color-mix(in srgb, var(--ui-mobile-accent-strong) 10%, transparent);
 }
 html.dark .plan-convert-switch-row {
-  background: rgba(255, 255, 255, 0.08);
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16);
+  background: color-mix(in srgb, var(--ui-mobile-accent-strong) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-mobile-accent-strong) 22%, transparent);
 }
 html.dark .plan-convert-switch {
   background: rgba(255, 255, 255, 0.18);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.24);
 }
 html.dark .plan-convert-switch[data-on='true'] {
-  background: color-mix(in srgb, var(--ui-mobile-blush) 70%, transparent);
+  background: color-mix(in srgb, var(--ui-mobile-accent) 78%, transparent);
 }
 html.dark .plan-convert-progress {
   background: rgba(255, 255, 255, 0.18);
@@ -1189,6 +1216,19 @@ html.dark .plan-convert-switch-thumb {
   font-size: 11px;
   color: var(--ui-space-accent-strong);
 }
+.plan-editor-inline-action:disabled {
+  opacity: 0.55;
+}
+.plan-editor-photo-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.plan-editor-inline-sep {
+  width: 1px;
+  height: 10px;
+  background: var(--ui-mobile-line-strong);
+}
 .plan-editor-days {
   display: flex;
   gap: 6px;
@@ -1228,6 +1268,24 @@ html.dark .plan-convert-switch-thumb {
   border-radius: 12px;
   overflow: hidden;
   background: var(--ui-social-surface2);
+}
+/* 上传格子：同样是 1:1 方块，虚线描边表示「还没内容」，与照片网格同排 */
+.plan-editor-photo-upload {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--ui-space-accent-strong);
+  background: transparent;
+  border: 1px dashed var(--ui-mobile-line-strong);
+}
+.plan-editor-photo-upload:active {
+  background: var(--ui-space-accent-soft);
+}
+.plan-editor-photo-upload:disabled {
+  opacity: 0.6;
 }
 .plan-editor-photo img {
   width: 100%;

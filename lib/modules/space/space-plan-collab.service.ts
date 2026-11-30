@@ -19,6 +19,7 @@ import {
 import {
   prismaSpacePlanCollabRepository,
   PLAN_EVENT_PAGE_MAX,
+  dateToYmd,
   wallClockToDate,
   type PlanDocSyncInput,
   type PlanDocSyncResult,
@@ -31,7 +32,7 @@ import { requireSpaceMember, requireSpaceRole } from './permissions'
 import { prismaSpaceRepository } from './space.repository'
 import { PlanConflictError, PlanValidationError, SpacePlanNotFoundError } from './space-plan-errors'
 import { getCollabWsUrl, issueCollabToken } from './plan-collab-token'
-import type { PlanEngineItinerary, PlanItemKind } from './plan-engine'
+import { buildItinerary, type PlanEngineItinerary, type PlanItemKind } from './plan-engine'
 
 const TITLE_MAX = 200
 const PLACE_MAX = 200
@@ -85,6 +86,24 @@ export interface PlanItemPatchInput extends PlanItemInput {
 export interface PlanItemWriteResult {
   item: SpacePlanItemRecord | null
   eventId: number | null
+}
+
+/** 跨天/排序的写结果：带上源天/目标天的最新行，客户端据此校正本地顺序 */
+export interface PlanItemMoveWriteResult extends PlanItemWriteResult {
+  days: SpacePlanDayRecord[]
+}
+
+/** 旧计划「生成日程骨架」的结果（只补空：created/filled/skipped 说明改了什么） */
+export interface RegenerateSkeletonResult {
+  plan: SpacePlanRecord
+  days: SpacePlanDayRecord[]
+  items: SpacePlanItemRecord[]
+  createdDays: number
+  filledDays: number
+  skippedDays: number
+  createdItems: number
+  truncated: boolean
+  lastEventId: number
 }
 
 export interface PlanEventRecord {
@@ -350,14 +369,14 @@ export class SpacePlanCollabService {
     return { item: result.item, eventId: result.eventId }
   }
 
-  /** 跨天/排序：目标天必须属于同一计划 */
+  /** 跨天/排序：目标天必须属于同一计划；响应带受影响天，客户端一次校正本地顺序 */
   async moveItem(
     actor: PlanActor,
     spaceId: number,
     planId: number,
     itemId: number,
     input: { dayId?: unknown; sortOrder?: unknown },
-  ): Promise<PlanItemWriteResult> {
+  ): Promise<PlanItemMoveWriteResult> {
     await this.requireWriter(actor, spaceId)
     await this.loadPlan(spaceId, planId)
     const dayId = normalizeDayId(input.dayId)
@@ -367,7 +386,76 @@ export class SpacePlanCollabService {
     if (!found || found.planId !== planId) throw new SpacePlanNotFoundError('这一块不存在，可能已被其他人删除')
     const result = await this.collabRepo.moveItem(planId, itemId, actor.username, dayId, normalizeSortOrder(input.sortOrder))
     if (!result.item) throw new SpacePlanNotFoundError('这一块不存在，可能已被其他人删除')
-    return { item: result.item, eventId: result.eventId }
+    return { item: result.item, eventId: result.eventId, days: result.days }
+  }
+
+  /**
+   * 旧计划「生成日程骨架」（P2 遗留收尾）：OWNER/MEMBER。
+   *
+   * 老计划只有标题/日期/清单、没有 days，详情页给一个按钮，按 startDate/endDate + planMeta
+   * 调**同一个** plan-engine 生成「天 × 块」骨架；规则是**只补空**：
+   *   · 已排好的天（有块）一个字都不动，只在返回值里报 skippedDays；
+   *   · 空天补块 + 补空的天标题/主题/简介；缺失的天按日期新建。
+   * 连日期都没有 → 400（PlanValidationError），前端同时把按钮禁用并给提示。
+   */
+  async regenerateSkeleton(
+    actor: PlanActor,
+    spaceId: number,
+    planId: number,
+  ): Promise<RegenerateSkeletonResult> {
+    await this.requireWriter(actor, spaceId)
+    const plan = await this.loadPlan(spaceId, planId)
+    const startYmd = dateToYmd(plan.startDate)
+    if (!startYmd) {
+      throw new PlanValidationError('这条计划还没有日期，请先在「编辑计划信息」里补上开始日期，再生成日程骨架')
+    }
+    // 只有开始日期时按「一日游」生成（引擎要求给结束日期）
+    const endYmd = dateToYmd(plan.endDate) ?? startYmd
+    const meta = plan.planMeta ?? null
+    const itinerary = buildItinerary({
+      destination: (plan.destination || plan.title || '').trim() || plan.title,
+      departureCity: meta?.departureCity ?? null,
+      startDate: startYmd,
+      endDate: endYmd,
+      transportMode: meta?.transportMode ?? null,
+      pace: meta?.pace ?? null,
+      interests: Array.isArray(meta?.interests) ? meta.interests : [],
+      travelers: Array.isArray(meta?.travelers) ? meta.travelers : [],
+      budget: plan.budget,
+    })
+
+    const filled = await this.collabRepo.fillSkeleton(planId, itinerary, actor.username)
+
+    // 老计划原本没有 planMeta：把这次生成用的输入补进 planMeta，
+    // 之后「转换旅行记录」与「再次生成」都用同一套口径（老计划也能拿到预算拆分）。
+    if (!plan.planMeta) {
+      await this.planRepo
+        .update(planId, {
+          planMeta: buildPlanMeta(itinerary, {
+            departureCity: meta?.departureCity ?? null,
+            transportMode: meta?.transportMode ?? null,
+            pace: meta?.pace ?? null,
+            interests: meta?.interests ?? [],
+            travelers: meta?.travelers ?? [],
+          }),
+        })
+        .catch(() => {
+          // 元信息只是「下次生成更准」，写不进去不影响骨架本身
+        })
+    }
+
+    const nextPlan = await this.loadPlan(spaceId, planId)
+    return {
+      plan: nextPlan,
+      days: filled.days,
+      items: filled.days.flatMap((day) => day.items),
+      createdDays: filled.createdDays,
+      filledDays: filled.filledDays,
+      skippedDays: filled.skippedDays,
+      createdItems: filled.createdItems,
+      truncated: filled.truncated,
+      lastEventId: filled.eventId ?? (await this.collabRepo.lastEventId(planId)),
+    }
   }
 
   // ---------- 事件 / 文档 / 令牌 ----------

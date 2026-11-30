@@ -18,7 +18,7 @@ import { Checkbox } from '@/components/mobile/Checkbox'
 import { Icon } from '@/components/mobile/Icon'
 import { IconBadge } from '@/components/mobile/IconBadge'
 import RemoteImage from '@/components/mobile/RemoteImage'
-import { AlertCircle, Check, Delete, RefreshCw } from '@/lib/mobile/icon-system'
+import { AlertCircle, Camera, Check, Delete, RefreshCw } from '@/lib/mobile/icon-system'
 import { toast } from '@/lib/mobile/toast-store'
 import { apiUrl } from '@/lib/api-base'
 import { cn } from '@/lib/utils'
@@ -42,6 +42,9 @@ interface PhotoCandidate {
   id: number
   url: string | null
 }
+
+/** 块级照片单张上限（与后端 /plans/[planId]/media 一致） */
+const MAX_UPLOAD_BYTES = 12 * 1024 * 1024
 
 /** 把「对方当前行」和我提交的字段差写成人话，冲突提示里用 */
 function describeServerChange(current: PlanItemRow, patch: Partial<PlanItemRow>): string {
@@ -80,6 +83,7 @@ export function PlanItemEditor({
   const [photosOpen, setPhotosOpen] = useState(false)
   const [candidates, setCandidates] = useState<PhotoCandidate[]>([])
   const [candidatesLoading, setCandidatesLoading] = useState(false)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const pendingCost = useRef<number | null | undefined>(undefined)
 
@@ -202,6 +206,65 @@ export function PlanItemEditor({
       setCandidatesLoading(false)
     }
   }, [])
+
+  /**
+   * 上传新照片给这一块（P2 遗留收尾）：
+   * 文件 → POST /plans/[planId]/media（multipart）→ 拿 mediaId 追加进 mediaIds。
+   * 上传与关联分两步：先落 Media（即使关联失败照片也已存在，不用重传），
+   * 再用既有的行级 version PATCH 关联；冲突走和其他短字段同一套「刚被别人改过」提示。
+   */
+  const uploadPhotos = useCallback(
+    async (files: FileList | null) => {
+      if (!item) return
+      const list = Array.from(files ?? []).slice(0, 9)
+      if (list.length === 0) return
+      const oversize = list.find((file) => file.size > MAX_UPLOAD_BYTES)
+      if (oversize) {
+        setError('单张照片不能超过 12MB，换一张或先压缩再传')
+        if (fileInputRef.current) fileInputRef.current.value = ''
+        return
+      }
+      setBusy('upload')
+      setError('')
+      try {
+        const form = new FormData()
+        for (const file of list) form.append('files', file)
+        const res = await fetch(
+          apiUrl('/api/spaces/' + store.spaceId + '/plans/' + store.planId + '/media'),
+          { method: 'POST', body: form, credentials: 'include' },
+        )
+        const json = (await res.json().catch(() => ({}))) as {
+          media?: Array<{ mediaId: number; url: string }>
+          mediaIds?: number[]
+          error?: string
+        }
+        const mediaIds = Array.isArray(json.mediaIds) ? json.mediaIds : []
+        if (!res.ok || mediaIds.length === 0) throw new Error(json.error || '上传失败')
+
+        const current = item.mediaIds ?? []
+        const next = [...current, ...mediaIds.filter((id) => !current.includes(id))].slice(0, 9)
+        if (next.length === current.length && current.length >= 9) {
+          throw new Error('这一块已经有 9 张照片了，先删掉一张再传')
+        }
+        const result = await store.updateItem(item.id, { mediaIds: next })
+        await handleWriteResult(result)
+
+        // 新照片直接插进「从相册选」的网格里并展开，用户立刻看到刚传的那张是选中态
+        const uploaded: PhotoCandidate[] = (json.media ?? []).map((m) => ({ id: m.mediaId, url: m.url }))
+        if (uploaded.length > 0) {
+          setCandidates((prev) => [...uploaded, ...prev.filter((p) => !uploaded.some((u) => u.id === p.id))])
+        }
+        setPhotosOpen(true)
+        toast.success('已添加 ' + mediaIds.length + ' 张照片')
+      } catch (err) {
+        setError(err instanceof Error ? err.message : '照片上传失败')
+      } finally {
+        setBusy(null)
+        if (fileInputRef.current) fileInputRef.current.value = ''
+      }
+    },
+    [item, store, handleWriteResult],
+  )
 
   const togglePhoto = async (mediaId: number) => {
     if (!item) return
@@ -412,57 +475,90 @@ export function PlanItemEditor({
             rows={3}
           />
 
-          {/* 照片 */}
+          {/* 照片：上传（拍照/相册）+ 从相册挑已有 */}
           <div className="plan-editor-section">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <p className="plan-editor-label">
                 照片 {item.mediaIds.length > 0 && <span className="plan-editor-count">{item.mediaIds.length}</span>}
               </p>
-              <button
-                type="button"
-                className="plan-editor-inline-action"
-                onClick={() => {
-                  const next = !photosOpen
-                  setPhotosOpen(next)
-                  if (next && candidates.length === 0) void loadCandidates()
-                }}
-                aria-expanded={photosOpen}
-              >
-                {photosOpen ? '收起' : '从相册选'}
-              </button>
+              <div className="plan-editor-photo-actions">
+                <button
+                  type="button"
+                  className="plan-editor-inline-action"
+                  disabled={busy === 'upload'}
+                  onClick={() => fileInputRef.current?.click()}
+                >
+                  <Icon icon={Camera} size="sm" className="mr-1 inline-block align-[-2px]" />
+                  {busy === 'upload' ? '上传中…' : '上传照片'}
+                </button>
+                <span className="plan-editor-inline-sep" aria-hidden="true" />
+                <button
+                  type="button"
+                  className="plan-editor-inline-action"
+                  onClick={() => {
+                    const next = !photosOpen
+                    setPhotosOpen(next)
+                    if (next && candidates.length === 0) void loadCandidates()
+                  }}
+                  aria-expanded={photosOpen}
+                >
+                  {photosOpen ? '收起' : '从相册选'}
+                </button>
+              </div>
             </div>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              multiple
+              className="hidden"
+              aria-label="上传这一块的照片"
+              onChange={(event) => void uploadPhotos(event.target.files)}
+            />
             {photosOpen && (
               <div className="plan-editor-photos">
+                <div className="plan-editor-photo-grid">
+                  <button
+                    type="button"
+                    className="plan-editor-photo plan-editor-photo-upload"
+                    disabled={busy === 'upload'}
+                    onClick={() => fileInputRef.current?.click()}
+                    aria-label="上传照片（拍照或从相册选）"
+                  >
+                    <Icon icon={Camera} size="md" />
+                    <span>{busy === 'upload' ? '上传中' : '拍 / 传'}</span>
+                  </button>
+                  {candidates.map((photo) => {
+                    const selected = item.mediaIds.includes(photo.id)
+                    return (
+                      <button
+                        key={photo.id}
+                        type="button"
+                        className={cn('plan-editor-photo', selected && 'is-selected')}
+                        aria-pressed={selected}
+                        disabled={busy === 'photo'}
+                        onClick={() => void togglePhoto(photo.id)}
+                      >
+                        <RemoteImage src={photo.url} alt="相册照片" variant="thumbnail" />
+                        {selected && (
+                          <span className="plan-editor-photo-check" aria-hidden="true">
+                            <Icon icon={Check} size="sm" />
+                          </span>
+                        )}
+                      </button>
+                    )
+                  })}
+                </div>
                 {candidatesLoading ? (
                   <p className="plan-editor-photos-hint">正在读取相册…</p>
                 ) : candidates.length === 0 ? (
-                  <p className="plan-editor-photos-hint">相册里还没有照片。先去相册上传，再回来挑。</p>
-                ) : (
-                  <div className="plan-editor-photo-grid">
-                    {candidates.map((photo) => {
-                      const selected = item.mediaIds.includes(photo.id)
-                      return (
-                        <button
-                          key={photo.id}
-                          type="button"
-                          className={cn('plan-editor-photo', selected && 'is-selected')}
-                          aria-pressed={selected}
-                          disabled={busy === 'photo'}
-                          onClick={() => void togglePhoto(photo.id)}
-                        >
-                          <RemoteImage src={photo.url} alt="相册照片" variant="thumbnail" />
-                          {selected && (
-                            <span className="plan-editor-photo-check" aria-hidden="true">
-                              <Icon icon={Check} size="sm" />
-                            </span>
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
-                <p className="plan-editor-photos-hint">最多 9 张，会随旅行记录一起展示。</p>
+                  <p className="plan-editor-photos-hint">相册里还没有别的照片，可以直接上传。</p>
+                ) : null}
+                <p className="plan-editor-photos-hint">最多 9 张，单张不超过 12MB，会随旅行记录一起展示。</p>
               </div>
+            )}
+            {!photosOpen && (
+              <p className="plan-editor-photos-hint">可以拍照上传，也可以从相册里挑已有的照片。</p>
             )}
           </div>
 

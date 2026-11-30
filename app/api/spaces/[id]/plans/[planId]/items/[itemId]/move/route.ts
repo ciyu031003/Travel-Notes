@@ -9,7 +9,8 @@ import { planWriteError } from '../../../../_errors'
  * POST /api/spaces/[id]/plans/[planId]/items/[itemId]/move —— 跨天/排序（body: { dayId, sortOrder? }）
  *
  * 语义：把块移到目标天，并把目标天（与原天）的 sortOrder 重新编号成 0..n-1；
- * 受影响的行 version 会 +1（拿到旧 version 的客户端据此知道顺序变了）。
+ * 只有真正受影响的块 version 才 +1（被移动的块必 +1；同天其余块仅在序号变化时 +1）。
+ * 响应额外返回 days（源天/目标天最新行），客户端据此校正本地 Y.Doc。
  */
 type Ctx = { params: Promise<{ id: string; planId: string; itemId: string }> }
 
@@ -27,7 +28,9 @@ export const POST = withAuth(async (request, ctx, routeContext) => {
       itemId,
       body,
     )
-    return NextResponse.json({ success: true, item: result.item, eventId: result.eventId })
+    // days：源天 + 目标天的最新行（含块的新 sortOrder/version）——客户端 store 拿到后
+    // 一次性把本地 Y.Doc 的顺序校正到与服务端一致，不必等下一次 materialize 才发现错位。
+    return NextResponse.json({ success: true, item: result.item, eventId: result.eventId, days: result.days })
   } catch (error) {
     return planWriteError(error, '移动行程块失败')
   }

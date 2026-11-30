@@ -192,6 +192,9 @@ function PlanDetailBody({
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [adding, setAdding] = useState(false)
+  const [regenerating, setRegenerating] = useState(false)
+  // 二次确认：第一次点只把按钮换成「确认生成（只补空天）」，避免误触把骨架写进老计划
+  const [confirmRegenerate, setConfirmRegenerate] = useState(false)
 
   // 默认落在第一天；天被删/挪走后回落到第一天
   useEffect(() => {
@@ -201,6 +204,8 @@ function PlanDetailBody({
     }
   }, [days, activeDayId])
 
+  // 补骨架需要起止日期（只有开始日期时引擎按一日游生成，所以看开始日期就够）
+  const hasDates = Boolean(plan.startDate)
   const activeDay = useMemo(() => days.find((day) => day.id === activeDayId) ?? null, [days, activeDayId])
   const activeIndex = activeDay ? days.findIndex((day) => day.id === activeDay.id) : -1
   const items = useDayItems(activeDayId ?? -1)
@@ -227,6 +232,37 @@ function PlanDetailBody({
       toast.error(err instanceof Error ? err.message : '新增失败')
     } finally {
       setAdding(false)
+    }
+  }
+
+  /** 老计划补骨架：只补空天，已排好的天不动；连日期都没有时按钮是禁用的 */
+  const regenerate = async () => {
+    if (regenerating) return
+    if (!confirmRegenerate) {
+      setConfirmRegenerate(true)
+      return
+    }
+    setRegenerating(true)
+    try {
+      const res = await fetch(apiUrl('/api/spaces/' + spaceId + '/plans/' + planId + '/regenerate'), {
+        method: 'POST',
+        credentials: 'include',
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string
+        createdDays?: number
+        filledDays?: number
+        skippedDays?: number
+      }
+      if (!res.ok) throw new Error(json.error || '生成失败')
+      const added = (json.createdDays ?? 0) + (json.filledDays ?? 0)
+      await store.refresh()
+      toast.success(added > 0 ? '已补上 ' + added + ' 天日程骨架' : '没有需要补的天')
+    } catch (err) {
+      toast.error(errorMessageOf(err, '生成日程骨架失败'))
+    } finally {
+      setRegenerating(false)
+      setConfirmRegenerate(false)
     }
   }
 
@@ -280,21 +316,53 @@ function PlanDetailBody({
         </SpaceReveal>
 
         {days.length === 0 ? (
-          <section className="plan-empty-days">
-            <p className="plan-empty-days-title">这条计划还没有日程</p>
-            <p className="plan-empty-days-desc">
-              旧计划的日期还在，但还没有按天生成行程骨架。在计划列表里重新发起一个带日期的计划，就能得到每天的时间轴。
+          <section className="plan-empty-days" aria-labelledby="plan-empty-days-title">
+            <p className="plan-empty-days-title" id="plan-empty-days-title">
+              这条计划还没有日程
             </p>
-            <div className="mt-3 flex justify-center gap-2">
-              <Button href={spacePlansHref(spaceSlug)} size="sm">
-                回计划列表
-              </Button>
+            <p className="plan-empty-days-desc">
+              {hasDates
+                ? '早期创建的计划只有日期和清单。可以按起止日期自动排出一份「天 × 块」骨架；只会补还空着的天，已经排过的行程不会被改。'
+                : '这条计划还没有起止日期。先补上日期，才能按天生成行程骨架。'}
+            </p>
+            <div className="plan-empty-days-actions">
               {canEdit && (
+                <Button
+                  size="sm"
+                  icon={Sparkles}
+                  loading={regenerating}
+                  disabled={!hasDates || regenerating}
+                  onClick={() => void regenerate()}
+                >
+                  {confirmRegenerate ? '确认生成（只补空天）' : '生成日程骨架'}
+                </Button>
+              )}
+              {canEdit && confirmRegenerate && (
+                <Button variant="secondary" size="sm" onClick={() => setConfirmRegenerate(false)}>
+                  取消
+                </Button>
+              )}
+              {canEdit ? (
                 <Button variant="secondary" size="sm" onClick={() => setComposerOpen(true)}>
-                  编辑计划信息
+                  {hasDates ? '编辑计划信息' : '补上日期'}
+                </Button>
+              ) : (
+                <Button href={spacePlansHref(spaceSlug)} size="sm">
+                  回计划列表
                 </Button>
               )}
             </div>
+            {canEdit && !hasDates && (
+              <p className="plan-empty-days-hint">生成骨架前，先补上开始与结束日期。</p>
+            )}
+            {canEdit && hasDates && confirmRegenerate && (
+              <p className="plan-empty-days-hint" role="status">
+                再点一次确认：只会补齐还空着的天，已经排好的行程一个字都不会动。
+              </p>
+            )}
+            {!canEdit && hasDates && (
+              <p className="plan-empty-days-hint">只有空间成员可以生成日程骨架。</p>
+            )}
           </section>
         ) : (
           <>

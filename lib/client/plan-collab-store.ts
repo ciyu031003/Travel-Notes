@@ -61,6 +61,12 @@ export interface CreateItemInput {
   note?: string | null
 }
 
+/** move 响应里的「受影响天」：服务端返回 SpacePlanDayRecord（带 items），客户端只取这两列 */
+export interface PlanAffectedDay {
+  id: number
+  items: PlanItemRow[]
+}
+
 export interface ConvertResult {
   travelId: number
   travelSlug: string | null
@@ -526,15 +532,18 @@ export class PlanCollabStore {
     } catch (error) {
       const conflict = this.conflictInfoOf(error, itemId, patch, current.version)
       if (!conflict) throw error
-      // 版本被推进过（通常是自己的文本改动刚被 realtime 物化）：用最新 version 重试一次
+      // 版本被推进过（自己的文本改动刚被 realtime 物化，或首次 materialize 把行版本 +1，
+      // 而本地快照还停在旧 version）：用**服务端已知的最新 version** 重试一次。
+      // 只重试这次要写的字段（patch），不会覆盖别人改的其它字段。
       const latest = this.itemSnapshots.get(itemId)
-      if (latest && latest.version > current.version) {
+      const retryVersion = Math.max(latest?.version ?? 0, conflict.current.version)
+      if (retryVersion > current.version) {
         try {
-          const item = await this.patchRaw(itemId, patch, latest.version)
+          const item = await this.patchRaw(itemId, patch, retryVersion)
           this.applyRow(item)
           return { ok: true, item }
         } catch (retryError) {
-          const retryConflict = this.conflictInfoOf(retryError, itemId, patch, latest.version)
+          const retryConflict = this.conflictInfoOf(retryError, itemId, patch, retryVersion)
           if (!retryConflict) throw retryError
           return { ok: false, conflict: retryConflict, error: '刚被别人改过' }
         }
@@ -625,11 +634,22 @@ export class PlanCollabStore {
     if (this.client) this.client.applyItemMove(itemId, dayId, current.sortOrder)
     this.scheduleRecompute()
     try {
-      const json = await this.request<{ item: PlanItemRow }>(
+      const json = await this.request<{ item: PlanItemRow; days?: PlanAffectedDay[] }>(
         `/api/spaces/${this.spaceId}/plans/${this.planId}/items/${itemId}/move`,
         { method: 'POST', body: JSON.stringify({ dayId }) },
       )
-      if (this.client && json.item) {
+      // 服务端在同一个事务里把源天/目标天重排成 0..n-1，并只给受影响的块 +1 version。
+      // 响应带回这两天的最新行 → 逐块写回本地文档，本地（以及随后的 materialize）
+      // 不会短暂停在旧序号上。
+      const affectedDays = Array.isArray(json.days) && json.days.length > 0 ? json.days : null
+      if (affectedDays) {
+        for (const day of affectedDays) {
+          for (const row of day.items) {
+            if (this.client) this.client.applyItemMove(row.id, day.id, row.sortOrder, row.version)
+            else this.itemSnapshots.set(row.id, row)
+          }
+        }
+      } else if (this.client && json.item) {
         this.client.applyItemMove(itemId, json.item.dayId, json.item.sortOrder, json.item.version)
       } else if (json.item) {
         this.applyRow(json.item)

@@ -20,7 +20,7 @@ import {
   type PlanMeta,
   type UpdatePlanPatch,
 } from './space-plan.repository'
-import type { PlanEngineItinerary, PlanItemKind } from './plan-engine'
+import type { PlanEngineDay, PlanEngineItem, PlanEngineItinerary, PlanItemKind } from './plan-engine'
 
 /** 单计划事件一次最多回放多少条（前端 SSE 断线补播的批大小） */
 export const PLAN_EVENT_PAGE_MAX = 200
@@ -89,6 +89,31 @@ export interface PlanItemEventPayload {
   dayId: number
   version: number
   [key: string]: unknown
+}
+
+/** 跨天/排序的结果：块的最新行 + 受影响天的最新行（客户端据此校正本地顺序） */
+export interface PlanItemMoveResult {
+  item: SpacePlanItemRecord | null
+  eventId: number | null
+  moved: boolean
+  /** 源天与目标天（去重）的最新完整行，含块与新的 sortOrder/version */
+  days: SpacePlanDayRecord[]
+}
+
+/** 旧计划补骨架的结果（regenerate 用：只补空，不覆盖已排好的天） */
+export interface PlanSkeletonFillResult {
+  days: SpacePlanDayRecord[]
+  /** 新插入的天数 */
+  createdDays: number
+  /** 已有但一条块都没有的「空天」，被补上骨架的条数 */
+  filledDays: number
+  /** 已经有块、被跳过的天数（不覆盖） */
+  skippedDays: number
+  /** 实际写入的块数 */
+  createdItems: number
+  eventId: number | null
+  /** 是否因为超过引擎单次上限而只生成了前 N 天 */
+  truncated: boolean
 }
 
 // ============================================================
@@ -639,7 +664,13 @@ export class PrismaSpacePlanCollabRepository {
 
   /**
    * 跨天/排序：把一块移到目标天，并把「目标天」与「原天」重新编号成 0..n-1。
-   * 排序变化会递增受影响行的 version（让拿到旧 version 的客户端知道顺序变了）。
+   *
+   * 版本语义（P2 遗留收尾）：只给**真正受影响**的块 +1 version ——
+   *   · 被移动的块：dayId/sortOrder 至少有一个变了 → 必 +1（且写入 updatedBy）；
+   *   · 同天其余块：只有 sortOrder 变了才 +1；顺序没变的一律不动，
+   *     避免「挪了一块，别人正在编辑的另外八块版本全跳」。
+   * 返回值带上受影响天的最新行（含块），客户端 store 据此一次性校正本地 Y.Doc 顺序，
+   * 不用等下一次 materialize 才对齐（否则目标天/原天在本地会短暂「错位」）。
    */
   async moveItem(
     planId: number,
@@ -647,47 +678,80 @@ export class PrismaSpacePlanCollabRepository {
     actor: string,
     targetDayId: number,
     targetSortOrder: number,
-  ): Promise<{ item: SpacePlanItemRecord | null; eventId: number | null; moved: boolean }> {
-    return prisma.$transaction(async (tx) => {
+  ): Promise<PlanItemMoveResult> {
+    const result = await prisma.$transaction(async (tx) => {
       const current = await tx.spacePlanItem.findUnique({
         where: { id: itemId },
         select: { id: true, dayId: true, sortOrder: true },
       })
-      if (!current) return { item: null, eventId: null, moved: false }
+      if (!current) return { itemId: null, eventId: null, order: [] as number[], dayIds: [] as number[] }
 
       const sourceDayId = current.dayId
+      // ① 先把块落到目标天（位置先按客户端给的序号，稍后统一重排为 0..n-1）
       await tx.spacePlanItem.update({
         where: { id: itemId },
         data: { dayId: targetDayId, sortOrder: Math.max(0, Math.trunc(targetSortOrder)) },
       })
 
-      const orderOf = async (dayId: number): Promise<Array<{ id: number; sortOrder: number }>> =>
-        tx.spacePlanItem.findMany({ where: { dayId }, orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }], select: { id: true, sortOrder: true } })
+      const dayIds = sourceDayId === targetDayId ? [targetDayId] : [targetDayId, sourceDayId]
+      let movedBumped = false
+      const order: number[] = []
 
-      const renumber = async (dayId: number) => {
-        const rows = await orderOf(dayId)
-        const changed = rows.filter((row, index) => row.sortOrder !== index)
-        for (const row of changed) {
+      // ② 受影响天各自重排成 0..n-1：顺序没变的行完全不碰
+      for (const dayId of dayIds) {
+        const rows = await tx.spacePlanItem.findMany({
+          where: { dayId },
+          orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+          select: { id: true, sortOrder: true },
+        })
+        if (dayId === targetDayId) order.push(...rows.map((row) => row.id))
+        for (let index = 0; index < rows.length; index += 1) {
+          const row = rows[index]
+          const isMoved = row.id === itemId
+          if (row.sortOrder === index && !isMoved) continue
           await tx.spacePlanItem.update({
             where: { id: row.id },
-            data: { sortOrder: rows.findIndex((r) => r.id === row.id), version: { increment: 1 }, updatedBy: actor },
+            data: { sortOrder: index, version: { increment: 1 }, updatedBy: actor },
           })
+          if (isMoved) movedBumped = true
         }
-        return rows.map((row) => row.id)
       }
 
-      const targetOrder = await renumber(targetDayId)
-      if (sourceDayId !== targetDayId) await renumber(sourceDayId)
+      // ③ 被移动块的序号恰好没变（例如目标日内原地上下挪一格又落回原 index）也要 +1：
+      //    dayId 变了就是内容变化，拿到旧 version 的客户端必须知道。
+      if (!movedBumped) {
+        await tx.spacePlanItem.update({
+          where: { id: itemId },
+          data: { version: { increment: 1 }, updatedBy: actor },
+        })
+      }
 
-      const fresh = await tx.spacePlanItem.findUnique({ where: { id: itemId }, select: ITEM_SELECT })
-      const item = fresh ? serializeItem(fresh) : null
       const eventId = await this.appendEvent(tx, planId, actor, 'item.reorder', {
-        item,
+        id: itemId,
         dayId: targetDayId,
-        order: targetOrder,
+        sourceDayId,
+        order,
+        dayIds,
       })
-      return { item, eventId, moved: true }
+      return { itemId, eventId, order, dayIds }
     })
+
+    if (result.itemId == null) return { item: null, eventId: null, moved: false, days: [] }
+
+    const [fresh, dayRows] = await Promise.all([
+      prisma.spacePlanItem.findUnique({ where: { id: itemId }, select: ITEM_SELECT }),
+      prisma.spacePlanDay.findMany({
+        where: { id: { in: result.dayIds } },
+        orderBy: { sortOrder: 'asc' },
+        select: DAY_SELECT,
+      }),
+    ])
+    return {
+      item: fresh ? serializeItem(fresh) : null,
+      eventId: result.eventId,
+      moved: true,
+      days: dayRows.map(serializeDay),
+    }
   }
 
   // ---------- 创建骨架 / Yjs 文档 ----------
@@ -703,37 +767,8 @@ export class PrismaSpacePlanCollabRepository {
   ): Promise<{ days: SpacePlanDayRecord[]; eventId: number }> {
     const eventId = await prisma.$transaction(async (tx) => {
       for (const day of itinerary.days) {
-        const dayRow = await tx.spacePlanDay.create({
-          data: {
-            planId,
-            date: ymdToDate(day.date),
-            title: day.title.slice(0, 120),
-            theme: day.theme ? day.theme.slice(0, 60) : null,
-            summary: day.summary,
-            sortOrder: day.sortOrder,
-            version: 0,
-            updatedBy: actor,
-          },
-          select: { id: true },
-        })
-        for (const entry of day.items) {
-          await tx.spacePlanItem.create({
-            data: {
-              dayId: dayRow.id,
-              kind: entry.kind,
-              startAt: wallClockToDate(entry.startAt),
-              endAt: wallClockToDate(entry.endAt),
-              title: entry.title.slice(0, 200),
-              place: entry.place ? entry.place.slice(0, 200) : null,
-              costCents: entry.costCents,
-              note: entry.note,
-              sortOrder: entry.sortOrder,
-              version: 0,
-              updatedBy: actor,
-            },
-            select: { id: true },
-          })
-        }
+        const dayId = await this.createDayRowTx(tx, planId, day, day.sortOrder, actor)
+        await this.createDayItemsTx(tx, dayId, day.items, actor)
       }
       await tx.spacePlanDoc.upsert({
         where: { planId },
@@ -750,6 +785,173 @@ export class PrismaSpacePlanCollabRepository {
     })
     const days = await this.findDays(planId)
     return { days, eventId }
+  }
+
+  /**
+   * 旧计划「生成日程骨架」（P2 遗留收尾）：只补空，**绝不覆盖已经排好的天**。
+   *
+   * 三种情况（按日期对齐引擎天）：
+   *   · 该日期已有天且已经有块 → 跳过（用户排过的时间/地点一个字都不动）；
+   *   · 该日期已有天但一条块都没有（空天）→ 补上引擎块；天标题/主题/简介只在为空时补；
+   *   · 没有这个日期 → 新建天 + 块；天序号优先用引擎给的槽位，被占了就顺延到末尾，
+   *     这样「缺中间某天」的老计划补完仍是日期顺序，而 unique(planId, sortOrder) 不会被撞。
+   *
+   * 整个补骨架（天/块/文档行/事件）在一个事务里；无事可补时连事件都不写。
+   */
+  async fillSkeleton(
+    planId: number,
+    itinerary: PlanEngineItinerary,
+    actor: string,
+  ): Promise<PlanSkeletonFillResult> {
+    const counts = await prisma.$transaction(async (tx) => {
+      const existing = await tx.spacePlanDay.findMany({
+        where: { planId },
+        select: {
+          id: true,
+          date: true,
+          title: true,
+          theme: true,
+          summary: true,
+          sortOrder: true,
+          _count: { select: { items: true } },
+        },
+        orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+      })
+
+      const byDate = new Map<string, (typeof existing)[number]>()
+      const usedSortOrders = new Set<number>()
+      let maxSortOrder = -1
+      for (const row of existing) {
+        maxSortOrder = Math.max(maxSortOrder, row.sortOrder)
+        usedSortOrders.add(row.sortOrder)
+        const ymd = dayDateToYmd(row.date)
+        if (ymd && !byDate.has(ymd)) byDate.set(ymd, row)
+      }
+
+      const takeSortOrder = (preferred: number): number => {
+        if (!usedSortOrders.has(preferred)) {
+          usedSortOrders.add(preferred)
+          maxSortOrder = Math.max(maxSortOrder, preferred)
+          return preferred
+        }
+        let slot = maxSortOrder + 1
+        while (usedSortOrders.has(slot)) slot += 1
+        usedSortOrders.add(slot)
+        maxSortOrder = slot
+        return slot
+      }
+
+      let createdDays = 0
+      let filledDays = 0
+      let skippedDays = 0
+      let createdItems = 0
+
+      for (const day of itinerary.days) {
+        const existingDay = byDate.get(day.date)
+        if (existingDay) {
+          if ((existingDay._count?.items ?? 0) > 0) {
+            skippedDays += 1
+            continue
+          }
+          // 空天：只补空的标题/主题/简介，绝不覆盖用户手写的值
+          const patch: Prisma.SpacePlanDayUpdateInput = {}
+          if (!existingDay.title?.trim() && day.title) patch.title = day.title.slice(0, 120)
+          if (!existingDay.theme?.trim() && day.theme) patch.theme = day.theme.slice(0, 60)
+          if (!existingDay.summary?.trim() && day.summary) patch.summary = day.summary
+          if (Object.keys(patch).length > 0) {
+            await tx.spacePlanDay.update({
+              where: { id: existingDay.id },
+              data: { ...patch, version: { increment: 1 }, updatedBy: actor },
+              select: { id: true },
+            })
+          }
+          createdItems += await this.createDayItemsTx(tx, existingDay.id, day.items, actor)
+          filledDays += 1
+          continue
+        }
+
+        const dayId = await this.createDayRowTx(tx, planId, day, takeSortOrder(Math.max(0, Math.trunc(day.sortOrder) || 0)), actor)
+        createdItems += await this.createDayItemsTx(tx, dayId, day.items, actor)
+        createdDays += 1
+      }
+
+      let eventId: number | null = null
+      if (createdDays + filledDays > 0) {
+        await tx.spacePlanDoc.upsert({
+          where: { planId },
+          create: { planId, state: Buffer.alloc(0), revision: 0, lastEvent: 0 },
+          update: {},
+          select: { planId: true },
+        })
+        eventId = await this.appendEvent(tx, planId, actor, 'plan.regenerate', {
+          engineVersion: itinerary.engineVersion,
+          dayCount: itinerary.dayCount,
+          createdDays,
+          filledDays,
+          skippedDays,
+          createdItems,
+          truncated: itinerary.truncated,
+        })
+      }
+      return { createdDays, filledDays, skippedDays, createdItems, eventId }
+    })
+
+    const days = await this.findDays(planId)
+    return { ...counts, days, truncated: itinerary.truncated }
+  }
+
+  /** 建一天（createSkeleton / fillSkeleton 共用，字段裁剪规则只写一次） */
+  private async createDayRowTx(
+    tx: Prisma.TransactionClient,
+    planId: number,
+    day: PlanEngineDay,
+    sortOrder: number,
+    actor: string,
+  ): Promise<number> {
+    const row = await tx.spacePlanDay.create({
+      data: {
+        planId,
+        date: ymdToDate(day.date),
+        title: day.title.slice(0, 120),
+        theme: day.theme ? day.theme.slice(0, 60) : null,
+        summary: day.summary,
+        sortOrder,
+        version: 0,
+        updatedBy: actor,
+      },
+      select: { id: true },
+    })
+    return row.id
+  }
+
+  /** 建一天里的块（返回写入条数） */
+  private async createDayItemsTx(
+    tx: Prisma.TransactionClient,
+    dayId: number,
+    items: PlanEngineItem[],
+    actor: string,
+  ): Promise<number> {
+    let created = 0
+    for (const entry of items) {
+      await tx.spacePlanItem.create({
+        data: {
+          dayId,
+          kind: entry.kind,
+          startAt: wallClockToDate(entry.startAt),
+          endAt: wallClockToDate(entry.endAt),
+          title: entry.title.slice(0, 200),
+          place: entry.place ? entry.place.slice(0, 200) : null,
+          costCents: entry.costCents,
+          note: entry.note,
+          sortOrder: entry.sortOrder,
+          version: 0,
+          updatedBy: actor,
+        },
+        select: { id: true },
+      })
+      created += 1
+    }
+    return created
   }
 
   /** 兜底：给「没有骨架」的计划补一份空 Yjs 文档行（读文档端点用） */
@@ -1109,6 +1311,11 @@ function hasItemChanged(
 ): boolean {
   const sameTime = (a: Date | null, b: Date | null) =>
     (a == null && b == null) || (a != null && b != null && a.getTime() === b.getTime())
+  // 花销归一：实时服务物化时把「未填（null）」的 costCents 转成了 0（toFiniteInt(null) === 0），
+  // 而计划块语义里「0 分」与「未填」完全等价（前端 moneyLabel(0) 就是空，转换旅行记录也只带 >0 的）。
+  // 不做归一就会：首次 materialize 把每块 null→0 → 整表 version +1 → 客户端拿着旧 version
+  // PATCH 全部 409（用户什么都没改却被判「刚被别人改过」）。
+  const normCents = (value: number | null | undefined) => (value != null && value > 0 ? value : null)
   return (
     row.dayId !== data.dayId ||
     row.kind !== data.kind ||
@@ -1116,7 +1323,7 @@ function hasItemChanged(
     !sameTime(row.endAt, data.endAt) ||
     row.title !== data.title ||
     (row.place ?? null) !== data.place ||
-    (row.costCents ?? null) !== data.costCents ||
+    normCents(row.costCents) !== normCents(data.costCents) ||
     (row.note ?? null) !== data.note ||
     row.done !== data.done ||
     (row.doneBy ?? null) !== data.doneBy ||
