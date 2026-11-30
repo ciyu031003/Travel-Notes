@@ -69,6 +69,42 @@ function buildDoc() {
 }
 
 describe('materializeDoc', () => {
+  it('costCents 为 null / undefined / 空串时保持 null（不能写成 0，否则行数据与文档不一致 → 反复 409）', () => {
+    const doc = new Y.Doc();
+    const days = doc.getArray('days');
+    const items = doc.getMap('items');
+    const day = new Y.Map();
+    day.set('id', 'd1');
+    day.set('date', '2026-12-01');
+    const a = new Y.Map();
+    a.set('id', 'a');
+    a.set('dayId', 'd1');
+    a.set('title', '未填花销');
+    a.set('costCents', null);
+    const b = new Y.Map();
+    b.set('id', 'b');
+    b.set('dayId', 'd1');
+    b.set('title', '空串花销');
+    b.set('costCents', '');
+    const c = new Y.Map();
+    c.set('id', 'c');
+    c.set('dayId', 'd1');
+    c.set('title', '真的 0 元');
+    c.set('costCents', 0);
+    doc.transact(() => {
+      days.push([day]);
+      items.set('a', a);
+      items.set('b', b);
+      items.set('c', c);
+    });
+    const rows = materializeDoc(doc);
+    const byId = Object.fromEntries(rows.items.map((item) => [item.id, item]));
+    expect(byId.a.costCents).toBe(null);
+    expect(byId.b.costCents).toBe(null);
+    expect(byId.c.costCents).toBe(0);
+    doc.destroy();
+  });
+
   it('空文档返回空数组而不是报错（兼容老计划）', () => {
     const doc = new Y.Doc();
     expect(materializeDoc(doc)).toEqual({ days: [], items: [], meta: {} });

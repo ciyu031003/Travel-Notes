@@ -15,6 +15,19 @@ const toFiniteInt = (value) => {
   return Number.isFinite(n) ? Math.trunc(n) : null;
 };
 
+/**
+ * 可空整数字段（金额/序号等）专用：null / undefined / '' 必须保持 null，
+ * 不能被 Number(null) === 0 误判成"0"。
+ *
+ * 为什么重要：costCents 是"未填"和"填了 0 元"两种语义。早前用 toFiniteInt 物化时
+ * 把 null 写成 0，app 侧行数据与文档出现差异 → 每次 doc.sync 都触发整行 version+1，
+ * 于是首次进入计划后所有 PATCH 都 409（L1 联调时实测到）。
+ */
+const toFiniteIntOrNull = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  return toFiniteInt(value);
+};
+
 const toTrimmedStringOrNull = (value) => {
   if (value == null) return null;
   const s = String(value);
@@ -130,7 +143,7 @@ export function materializeDoc(doc) {
       endAt: dateToString(item.endAt),
       title: textOf(item.title),
       place: asTextOrNull(item.place),
-      costCents: toFiniteInt(item.costCents),
+      costCents: toFiniteIntOrNull(item.costCents),
       note: asTextOrNull(item.note),
       done: item.done === true,
       doneBy: toTrimmedStringOrNull(item.doneBy),
