@@ -1,0 +1,649 @@
+/* =========================================================================
+   Web 时间线 v1 — 「旅行的丝线」悬吊卡片时间线（仅 Web / >=1024px 挂载）
+   -------------------------------------------------------------------------
+   设计意图（2026-11-30）：
+     · 时间是一根线：从页首垂下的丝线贯穿整页（每段轻微 S 形摆动 → 不是死板的直尺线）；
+     · 每篇旅行/回忆是挂在这根线上的物件：黄铜针 + 一根线头 + 悬着的纸卡；
+     · 卡片是「3D 悬浮」的：静息时随风轻摆（绕针的钟摆微旋），鼠标靠近时
+       rotateX/rotateY 跟随（JS 写 --rx/--ry），像挂在窗边的相片被气流托起；
+     · 版式走编辑（editorial）路线：衬线大标题、极细字距的小字元信息、纸感底、
+       大量留白，避免"后台仪表盘"式的方框堆叠。
+   约束：只加 .wtl- 前缀类名，不污染移动端；prefers-reduced-motion 下全部退化为静态。
+   ========================================================================= */
+
+.wtl-root {
+  --wtl-paper: #f7f2e9;
+  --wtl-paper-2: #fffdf8;
+  --wtl-ink: #1d2a33;
+  --wtl-ink-soft: #4a565c;
+  --wtl-muted: #7b8489;
+  --wtl-faint: #a8a49b;
+  --wtl-line: #e3dbcf;
+  --wtl-clay: #8f5238;
+  --wtl-brass: #b9853f;
+  --wtl-brass-soft: #d9b578;
+  --wtl-thread: #a58a70;
+  --wtl-card-w: 432px;
+  --wtl-serif: var(--art-serif, 'Source Serif 4', 'Songti SC', 'Noto Serif CJK SC', Georgia, serif);
+  position: relative;
+  isolation: isolate;
+  color: var(--wtl-ink);
+  background:
+    radial-gradient(120% 60% at 50% -6%, rgba(232, 199, 158, 0.34), transparent 62%),
+    radial-gradient(70% 40% at 88% 42%, rgba(206, 216, 205, 0.28), transparent 70%),
+    linear-gradient(180deg, #f7f2e9 0%, #f4eee4 46%, #f1ebe2 100%);
+  padding: 0 0 clamp(80px, 9vw, 140px);
+  overflow-x: clip;
+}
+
+/* 纸面颗粒：极轻的噪点质感，避免大面积纯色发"塑料感"（用 SVG 内联 data-uri，不额外请求） */
+.wtl-root::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.35;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='0.22'/%3E%3C/svg%3E");
+  mix-blend-mode: multiply;
+}
+html.dark .wtl-root {
+  --wtl-paper: #161c22;
+  --wtl-paper-2: #1d242b;
+  --wtl-ink: #f1e8dd;
+  --wtl-ink-soft: #c8beb2;
+  --wtl-muted: #98a2a7;
+  --wtl-faint: #6f7a80;
+  --wtl-line: #2d353d;
+  --wtl-clay: #e0b183;
+  --wtl-brass: #d3a05c;
+  --wtl-brass-soft: #8a6a3f;
+  --wtl-thread: #5a4d40;
+  background:
+    radial-gradient(120% 60% at 50% -6%, rgba(120, 92, 60, 0.22), transparent 60%),
+    radial-gradient(70% 40% at 86% 44%, rgba(60, 78, 74, 0.2), transparent 70%),
+    linear-gradient(180deg, #151b21 0%, #161d23 50%, #131920 100%);
+}
+html.dark .wtl-root::before { mix-blend-mode: screen; opacity: 0.12; }
+
+/* ── 页头 ─────────────────────────────────────────────────────────────── */
+.wtl-head {
+  position: relative;
+  z-index: 1;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: clamp(56px, 7vw, 96px) 32px clamp(28px, 4vw, 44px);
+  text-align: center;
+}
+.wtl-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--wtl-brass);
+}
+.wtl-eyebrow::before,
+.wtl-eyebrow::after {
+  content: '';
+  width: 26px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--wtl-brass-soft));
+}
+.wtl-eyebrow::after { background: linear-gradient(90deg, var(--wtl-brass-soft), transparent); }
+/* 用 .wtl-root 前缀提高特异性：web-v4.css 里有一条
+   `.web-content-offset h1:not(:where(...))`（0,1,1）会压掉这里的字距/字重，
+   两个文件都进同一份 globals.css，靠源码顺序不可靠。 */
+.wtl-root .wtl-title {
+  margin: 18px 0 0;
+  font-family: var(--wtl-serif);
+  font-weight: 500;
+  font-size: clamp(40px, 4.4vw, 62px);
+  line-height: 1.16;
+  letter-spacing: 0.045em;
+  color: var(--wtl-ink);
+  text-wrap: balance;
+}
+.wtl-title em { font-style: normal; color: var(--wtl-clay); }
+.wtl-lede {
+  margin: 18px auto 0;
+  max-width: 46ch;
+  font-size: 13px;
+  line-height: 1.95;
+  letter-spacing: 0.015em;
+  color: var(--wtl-ink-soft);
+}
+.wtl-legend {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  margin-top: 26px;
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  color: var(--wtl-muted);
+}
+.wtl-legend i {
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--wtl-brass);
+  display: inline-block;
+}
+
+/* ── 舞台（丝线 + 悬挂卡片） ───────────────────────────────────────────── */
+.wtl-stage {
+  position: relative;
+  z-index: 1;
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 clamp(24px, 3vw, 44px);
+}
+.wtl-flow { position: relative; perspective: 1800px; perspective-origin: 50% 22%; }
+
+/* 跟随鼠标的柔光（JS 写 --gx/--gy），营造"卡片被光托起"的空间感 */
+.wtl-glow {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    320px 320px at var(--gx, 50%) var(--gy, 30%),
+    rgba(255, 238, 210, 0.5),
+    transparent 70%
+  );
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+html.dark .wtl-glow { background: radial-gradient(320px 320px at var(--gx, 50%) var(--gy, 30%), rgba(150, 128, 96, 0.22), transparent 70%); }
+.wtl-flow:hover .wtl-glow { opacity: 1; }
+
+/* 线头（页首结）与线尾 */
+.wtl-knot {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  padding: 6px 0 26px;
+}
+.wtl-knot-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 32% 28%, #f4d9a9, var(--wtl-brass) 62%, #7d5726);
+  box-shadow: 0 2px 6px rgba(120, 88, 44, 0.4), inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+}
+.wtl-knot-label {
+  font-size: 9px;
+  letter-spacing: 0.28em;
+  color: var(--wtl-muted);
+  text-transform: uppercase;
+}
+
+/* 每个节点 = 一段丝 + 一枚针 + 线头 + 一张卡 */
+.wtl-node {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  padding-top: var(--wtl-string, 46px);
+  /* 段间距刻意压小：一屏内要能看到下一张卡的"开头"，线才像连续穿过页面，
+     而不是一根卡片之间隔着大片空白的刻度尺。 */
+  padding-bottom: clamp(26px, 2.6vw, 44px);
+  opacity: 0;
+  transform: translateY(26px);
+  transition: opacity 0.9s ease, transform 0.9s cubic-bezier(0.2, 0.8, 0.25, 1);
+  will-change: opacity, transform;
+}
+.wtl-node.is-in { opacity: 1; transform: none; }
+
+/* 丝线段：SVG 拉伸到节点高度，path 是固定的 S 形 → 上下段斜率连续，整体看起来是一根会呼吸的线 */
+.wtl-seg {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: 220px;
+  height: 100%;
+  transform: translateX(-50%);
+  z-index: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.wtl-seg path {
+  fill: none;
+  stroke: var(--wtl-thread);
+  /* 非缩放描边：SVG 被非等比拉伸（宽度 220px、高度随节点变化），
+     只有 vector-effect 能保证线宽恒定 1px（参考站实测 1.25px 更稳，DPR 下不虚）。 */
+  stroke-width: 1.15px;
+  vector-effect: non-scaling-stroke;
+  stroke-linecap: round;
+  opacity: 0.85;
+}
+/* 入场「缝线」：用 clip-path 自上而下揭开整段，
+   而不是 stroke-dashoffset —— 后者在非缩放描边下会被换算成屏幕像素，
+   长节点上就变成一截截虚线（首版实测踩到）。 */
+.wtl-seg {
+  clip-path: inset(0 0 100% 0);
+  transition: clip-path 1.15s cubic-bezier(0.33, 0.9, 0.3, 1) 0.04s;
+}
+.wtl-node.is-in .wtl-seg,
+.wtl-year.is-in .wtl-seg {
+  clip-path: inset(0 0 0 0);
+}
+
+/* 黄铜针 */
+.wtl-pin {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  z-index: 3;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  border-radius: 50%;
+  /* 黄铜吊环：外圈金属、内圈是"穿透"纸背的孔，比实心圆点更像真的挂在线上 */
+  background: radial-gradient(circle at 34% 28%, #f7e0b4 0%, var(--wtl-brass) 52%, #7a5322 100%);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, #7a5322 55%, transparent),
+    inset 0 0 0 3px color-mix(in srgb, var(--wtl-paper) 62%, transparent),
+    0 2px 5px rgba(96, 68, 30, 0.4),
+    0 0 0 4px color-mix(in srgb, var(--wtl-paper) 55%, transparent);
+}
+/* 线头：从针尖垂到卡片上沿 */
+.wtl-string {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  z-index: 2;
+  width: 1px;
+  height: var(--wtl-string, 46px);
+  margin-left: -0.5px;
+  background: linear-gradient(var(--wtl-thread), color-mix(in srgb, var(--wtl-thread) 78%, transparent));
+  opacity: 0.9;
+}
+/* 线头末端的小结：卡片"被系住"的那一下 */
+.wtl-string::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -2.5px;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+  background: var(--wtl-thread);
+  box-shadow: 0 1px 2px rgba(80, 60, 34, 0.35);
+}
+
+/* 静息微风：绕挂钩（卡顶）做极小角度的钟摆摆动。
+   参考站实测：四张卡静止角 -2.2° / +1.5° / -1.1° / +2.0°（正负交替），
+   呼吸幅度必须 ≤0.5°（超过就变成"摇摇乐"），周期 9~11s 且互不同步。 */
+.wtl-breeze {
+  transform-origin: 50% 0;
+  animation: wtl-breeze var(--breeze-dur, 9s) ease-in-out var(--breeze-delay, 0s) infinite;
+  will-change: transform;
+}
+@keyframes wtl-breeze {
+  0%, 100% { transform: rotate(calc(var(--sway0, 0deg) - 0.38deg)); }
+  50% { transform: rotate(calc(var(--sway0, 0deg) + 0.42deg)); }
+}
+/* 鼠标跟随的二次微摆（JS 写 --sway） */
+.wtl-hang {
+  transform-origin: 50% 0;
+  transform: rotate(var(--sway, 0deg));
+  transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+
+/* 卡片：纸 + 照片 + 编辑排版 */
+.wtl-card {
+  --rx: 0deg;
+  --ry: 0deg;
+  position: relative;
+  display: block;
+  width: var(--wtl-card-w);
+  margin: 0;
+  padding: 12px 12px 0;
+  border-radius: 14px;
+  background: linear-gradient(180deg, var(--wtl-paper-2), color-mix(in srgb, var(--wtl-paper-2) 88%, var(--wtl-paper)));
+  border: 1px solid color-mix(in srgb, var(--wtl-line) 70%, transparent);
+  box-shadow:
+    0 34px 64px -44px rgba(58, 43, 27, 0.6),
+    0 12px 26px -18px rgba(58, 43, 27, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  transform: perspective(1400px) rotateX(var(--rx)) rotateY(var(--ry));
+  transform-style: preserve-3d;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.25, 1), box-shadow 0.5s ease, border-color 0.4s ease;
+  cursor: pointer;
+}
+html.dark .wtl-card {
+  background: linear-gradient(180deg, #1e262e, #1a2128);
+  border-color: #2c343c;
+  box-shadow: 0 34px 64px -44px rgba(0, 0, 0, 0.8), 0 12px 26px -18px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+.wtl-node:hover .wtl-card {
+  border-color: color-mix(in srgb, var(--wtl-brass) 42%, var(--wtl-line));
+  transform: perspective(1400px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg)) translateZ(22px);
+  box-shadow:
+    0 46px 84px -46px rgba(58, 43, 27, 0.64),
+    0 20px 38px -22px rgba(58, 43, 27, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+/* 纸面斜向高光：只在小面积、只在 hover，不做整卡虹彩（参考站那层是付费组件的翻面彩蛋） */
+.wtl-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 34%, rgba(255, 255, 255, 0.55) 46%, transparent 58%);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.wtl-node:hover .wtl-card::after { opacity: 0.55; }
+.wtl-node:hover .wtl-card .wtl-photo img { transform: scale(1.045); }
+.wtl-node:hover .wtl-pin { box-shadow: 0 1px 3px rgba(96, 68, 30, 0.45), 0 0 0 3px color-mix(in srgb, var(--wtl-paper) 88%, transparent), 0 0 12px 2px rgba(185, 133, 63, 0.45); }
+
+/* 照片 */
+.wtl-photo {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 9px;
+  background: linear-gradient(140deg, #e8ddcd, #d9cdba);
+}
+.wtl-photo img {
+  transition: transform 1.1s cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+.wtl-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.06), inset 0 -40px 60px -40px rgba(24, 18, 10, 0.3);
+  border-radius: inherit;
+}
+.wtl-photo-tag {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #40331f;
+  background: rgba(255, 249, 236, 0.86);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 8px rgba(30, 22, 12, 0.18);
+}
+.wtl-photo-empty {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: rgba(90, 72, 52, 0.4);
+  font-family: var(--wtl-serif);
+  font-size: 40px;
+  letter-spacing: 0.1em;
+}
+
+/* 卡面文字 */
+.wtl-caption { padding: 16px 8px 20px; }
+.wtl-date {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--wtl-brass);
+}
+.wtl-date span { color: var(--wtl-faint); font-weight: 600; letter-spacing: 0.16em; }
+.wtl-date i { flex: 1; height: 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--wtl-brass) 40%, transparent), transparent); }
+.wtl-card-title {
+  margin: 11px 0 0;
+  font-family: var(--wtl-serif);
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 1.5;
+  letter-spacing: 0.012em;
+  color: var(--wtl-ink);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wtl-card-desc {
+  margin: 9px 0 0;
+  font-size: 12px;
+  line-height: 1.85;
+  color: var(--wtl-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wtl-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid color-mix(in srgb, var(--wtl-line) 78%, transparent);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  color: var(--wtl-muted);
+}
+.wtl-meta span { display: inline-flex; align-items: center; gap: 5px; }
+.wtl-meta svg { width: 12px; height: 12px; opacity: 0.7; }
+.wtl-meta .wtl-meta-accent { color: var(--wtl-clay); font-weight: 600; }
+
+/* 序号：像影集页码 */
+.wtl-index {
+  position: absolute;
+  right: 14px;
+  bottom: -26px;
+  font-family: var(--wtl-serif);
+  font-size: 11px;
+  letter-spacing: 0.3em;
+  color: var(--wtl-faint);
+  opacity: 0.75;
+}
+
+/* 左右悬挂：卡片探过中线 26px，让线头正好扎进卡面 */
+/* 悬挂定位：卡片"探过"中线 26px，线头正好扎进卡面内 26px 处。
+   左侧用 flex-end + 右外边距（把卡从右侧推回来），右侧用 flex-start + 左外边距 ——
+   不要用 margin:auto 去凑：auto 外边距会抢走 justify-content 的分配，右侧卡会被推到左边去。 */
+.wtl-node[data-side='left'] { justify-content: flex-end; }
+.wtl-node[data-side='left'] .wtl-breeze { margin-left: 0; margin-right: calc(50% - 26px); }
+.wtl-node[data-side='right'] { justify-content: flex-start; }
+.wtl-node[data-side='right'] .wtl-breeze { margin-left: calc(50% - 26px); margin-right: 0; }
+/* 摆动原点 = 线头扎进卡面的那个点 */
+.wtl-node[data-side='left'] .wtl-breeze { transform-origin: calc(100% - 26px) 0; }
+.wtl-node[data-side='right'] .wtl-breeze { transform-origin: 26px 0; }
+
+/* 每三张里有一张「主图」：更大、图更高，形成节奏 */
+.wtl-node[data-feature='1'] { --wtl-card-w: 478px; }
+.wtl-node[data-feature='1'] .wtl-photo { aspect-ratio: 5 / 6; }
+.wtl-node[data-feature='1'] .wtl-card-title { font-size: 23px; }
+
+/* ── 回忆卡（无图）：便签式，略歪，挂在同一根线上 ─────────────────────── */
+.wtl-note {
+  position: relative;
+  /* 便签比照片卡窄一档：同一根线上也要有主次 */
+  width: calc(var(--wtl-card-w) * 0.84);
+  padding: 26px 26px 24px;
+  border-radius: 4px;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--wtl-paper-2) 92%, #e9dfc9), var(--wtl-paper-2));
+  border: 1px solid color-mix(in srgb, var(--wtl-line) 80%, transparent);
+  box-shadow: 0 26px 50px -38px rgba(58, 43, 27, 0.55), 0 8px 18px -14px rgba(58, 43, 27, 0.25);
+  transform: perspective(1400px) rotateX(var(--rx)) rotateY(var(--ry)) rotate(var(--note-rot, -0.7deg));
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.25, 1), box-shadow 0.5s ease;
+}
+html.dark .wtl-note { background: linear-gradient(180deg, #202830, #1b232a); border-color: #2e363e; }
+.wtl-note .wtl-note-mark {
+  font-family: var(--wtl-serif);
+  font-size: 40px;
+  line-height: 0.8;
+  color: color-mix(in srgb, var(--wtl-brass) 55%, transparent);
+}
+.wtl-note-title {
+  margin: 8px 0 0;
+  font-family: var(--wtl-serif);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.6;
+  color: var(--wtl-ink);
+}
+.wtl-note-text {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.9;
+  color: var(--wtl-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.wtl-note-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  color: var(--wtl-faint);
+}
+.wtl-mood {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  letter-spacing: 0.08em;
+  color: var(--wtl-clay);
+  background: color-mix(in srgb, var(--wtl-brass) 15%, transparent);
+}
+.wtl-node[data-side='left'] .wtl-note { --note-rot: -0.8deg; }
+.wtl-node[data-side='right'] .wtl-note { --note-rot: 0.9deg; }
+
+/* ── 年份：线上的「结」 ───────────────────────────────────────────────── */
+.wtl-year {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  padding: 6px 0 clamp(30px, 3vw, 46px);
+  opacity: 0;
+  transform: translateY(16px);
+  transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+.wtl-year.is-in { opacity: 1; transform: none; }
+.wtl-year .wtl-seg { z-index: 0; }
+.wtl-year-rule {
+  width: min(220px, 19vw);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--wtl-brass) 34%, var(--wtl-line)));
+}
+.wtl-year-rule:last-child { background: linear-gradient(90deg, color-mix(in srgb, var(--wtl-brass) 34%, var(--wtl-line)), transparent); }
+.wtl-year-bead {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 26px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--wtl-paper-2) 94%, transparent);
+  border: 1px solid color-mix(in srgb, var(--wtl-brass) 30%, var(--wtl-line));
+  box-shadow: 0 10px 26px -20px rgba(58, 43, 27, 0.5);
+  backdrop-filter: blur(6px);
+}
+.wtl-year-num {
+  font-family: var(--wtl-serif);
+  font-size: 27px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.1em;
+  color: var(--wtl-ink);
+}
+.wtl-year-count {
+  font-size: 9px;
+  letter-spacing: 0.16em;
+  color: var(--wtl-muted);
+}
+
+/* ── 空态 / 尾部 ──────────────────────────────────────────────────────── */
+.wtl-empty {
+  max-width: 380px;
+  margin: 40px auto 0;
+  padding: 40px 32px;
+  text-align: center;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--wtl-line) 90%, transparent);
+  background: color-mix(in srgb, var(--wtl-paper-2) 70%, transparent);
+}
+.wtl-empty b { display: block; font-family: var(--wtl-serif); font-size: 18px; font-weight: 500; color: var(--wtl-ink); }
+.wtl-empty p { margin: 8px 0 0; font-size: 12px; line-height: 1.8; color: var(--wtl-muted); }
+
+.wtl-end {
+  position: relative;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  gap: 12px;
+  padding-top: 8px;
+}
+.wtl-end-line {
+  width: 1px;
+  height: clamp(56px, 7vw, 96px);
+  background: linear-gradient(var(--wtl-thread), transparent);
+  opacity: 0.6;
+}
+.wtl-end-text {
+  font-family: var(--wtl-serif);
+  font-size: 12.5px;
+  letter-spacing: 0.3em;
+  color: var(--wtl-muted);
+}
+
+/* ── 减少动态 ─────────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .wtl-node,
+  .wtl-year { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .wtl-breeze { animation: none !important; }
+  .wtl-hang,
+  .wtl-card,
+  .wtl-note { transition: none !important; }
+  .wtl-card,
+  .wtl-note { transform: none !important; }
+  .wtl-seg path { stroke-dashoffset: 0 !important; }
+  .wtl-node:hover .wtl-card .wtl-photo img { transform: none; }
+}
+
+/* ── 尺寸节奏 ─────────────────────────────────────────────────────────── */
+@media (max-width: 1180px) {
+  .wtl-root { --wtl-card-w: 358px; }
+  .wtl-node[data-feature='1'] { --wtl-card-w: 402px; }
+}
+@media (max-width: 1023px) {
+  /* 组件在 <1024px 不挂载；这里兜底，避免被复用到预览以外的地方时溢出 */
+  .wtl-root { --wtl-card-w: 300px; }
+  .wtl-node[data-feature='1'] { --wtl-card-w: 320px; }
+}

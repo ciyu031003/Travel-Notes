@@ -6,6 +6,8 @@
 @import './album-motion.css';
 @import './mobile-v6.css';
 @import './web-v4.css';
+/* Web 时间线「旅行的丝线」（2026-11-30）：只在 >=1024px 由组件挂载，类名全部 .wtl- 前缀 */
+@import './web-timeline.css';
 @import './ticket-art.css';
 @import './expense-card.css';
 /* BoardUI switch / theme-toggle 的作用域 token 层（只包住这两个组件的容器，

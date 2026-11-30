@@ -13,6 +13,8 @@ import { LargeTitle } from '@/components/mobile/LargeTitle'
 import { PullToRefresh } from '@/components/mobile/PullToRefresh'
 import { Skeleton, SkeletonCard } from '@/components/mobile/Skeleton'
 import { Stagger } from '@/components/mobile/Stagger'
+import WebTimeline from '@/components/web/timeline/WebTimeline'
+import { useDesktopViewport } from '@/hooks/use-desktop-viewport'
 
 interface TimelineEntry {
   id: number
@@ -40,6 +42,30 @@ export default function TimelinePage() {
   // 阶段 A · A2：统一取数层
   const { data, error, loading, reload } = useApi<TimelineApiData>(apiUrl('/api/timeline'))
   const years = data?.years ?? []
+
+  /**
+   * Web 端是**独立设计**（2026-11-30）：≥1024px 走「旅行的丝线」悬吊卡片时间线
+   * （components/web/timeline/WebTimeline.tsx），移动端保持原有卡片列表。
+   *
+   * 断点未知的首帧（SSR / hydration 前）渲染中性骨架，既不赌桌面也不赌移动：
+   * 赌错会出现「桌面先画一遍移动列表再被替换」的闪屏（use-desktop-viewport 的设计约定）。
+   */
+  const isDesktop = useDesktopViewport()
+
+  if (isDesktop === null) {
+    return (
+      <div className="min-h-dvh" aria-busy="true">
+        <div className="mx-auto max-w-3xl px-6 pt-24">
+          <div className="h-10 w-56 rounded-lg bg-travel-sakura/40 motion-safe:animate-pulse dark:bg-white/10" />
+          <div className="mt-6 h-4 w-72 rounded bg-travel-mist/50 motion-safe:animate-pulse dark:bg-white/5" />
+        </div>
+      </div>
+    )
+  }
+
+  if (isDesktop) {
+    return <WebTimeline years={years} loading={loading} error={error} />
+  }
 
   if (error) {
     return <AsyncState variant="error" message={error} title="时间线加载失败" />

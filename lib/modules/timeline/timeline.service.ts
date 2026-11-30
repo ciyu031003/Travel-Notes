@@ -9,6 +9,7 @@
 import { prisma } from '../../db'
 import { scopedWhere } from '../../visibility'
 import { skipDbOnBuild } from '../../db-guard'
+import { storageKeyToUrl } from '../../media-url'
 
 export interface TimelineEntry {
   id: number
@@ -21,6 +22,22 @@ export interface TimelineEntry {
   cover?: string | null
   travelTitle?: string
   mood?: string | null
+  /**
+   * 以下字段只服务 Web 端「悬挂式时间线」卡片（移动端不渲染）：
+   * 卡片要展示「相册首页的图片 + 标题 + 旅行标题 + 天数/照片数」，
+   * 这些信息分散在 Travel / Album / AlbumMedia / TravelDay，这里一次性聚合好。
+   * 全部可空：老数据没有相册/日期时卡片走无图版式。
+   */
+  /** 封面来源：Travel.cover 为空时回退 coverMedia/相册首图（storageKey → 公开 URL） */
+  albumCover?: string | null
+  /** 相册名（没有相册时不填） */
+  albumTitle?: string | null
+  /** 相册照片数 */
+  photoCount?: number
+  /** 行程天数（startDate~endDate，含首尾；无结束日期时按 1 天） */
+  dayCount?: number
+  /** 结束日期（ISO），卡片上显示「06.04 – 06.10」 */
+  endDate?: string | null
 }
 
 export interface TimelineYear {
@@ -50,7 +67,19 @@ export async function getTimeline(userId?: number | null): Promise<TimelineYear[
       .catch(() => []),
     prisma.travel.findMany({
       where: { ...scopedWhere(userId, 'ownerId'), visibility: { in: ['SPACE', 'PUBLIC'] } } as any,
-      select: { id: true, title: true, slug: true, startDate: true, description: true, cover: true },
+      // location / endDate 供 Web 卡片展示「地点 · 天数」；coverMediaId 供封面回退
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        startDate: true,
+        endDate: true,
+        description: true,
+        cover: true,
+        location: true,
+        coverMediaId: true,
+        coverMedia: { select: { storageKey: true } },
+      },
       orderBy: { startDate: 'asc' },
       take: 500,
     }),
@@ -81,6 +110,53 @@ export async function getTimeline(userId?: number | null): Promise<TimelineYear[
   // 新版 Travel 优先：Post 中与 Travel slug 相同的记录视为同一段旅行，去重
   const travelSlugs = new Set(travels.map((t) => t.slug))
 
+  /**
+   * Web 卡片素材：一次批量查「这些旅行的相册 + 相册首图 + 照片数」。
+   * 单条查询（Album 有 travelId 索引），失败时降级为空 Map —— 时间线不能因为
+   * 相册数据缺失整体 500，卡片回退到 Travel.cover / 无图版式。
+   */
+  interface AlbumCardRow {
+    travelId: number | null
+    title: string
+    coverMedia: { storageKey: string } | null
+    items: { media: { storageKey: string } }[]
+    _count: { items: number }
+  }
+  const albumByTravel = new Map<number, { title: string; cover: string | null; photoCount: number }>()
+  const travelIds = travels.map((t) => t.id)
+  if (travelIds.length > 0) {
+    const albums: AlbumCardRow[] = await prisma.album
+      .findMany({
+        where: { travelId: { in: travelIds } },
+        // 多相册时固定取最早创建的那一本（Album 没有 travelId 唯一约束）
+        orderBy: { id: 'asc' },
+        select: {
+          travelId: true,
+          title: true,
+          coverMedia: { select: { storageKey: true } },
+          items: {
+            orderBy: { sortOrder: 'asc' },
+            take: 1,
+            select: { media: { select: { storageKey: true } } },
+          },
+          _count: { select: { items: true } },
+        },
+      })
+      .catch((): AlbumCardRow[] => [])
+    for (const album of albums) {
+      if (!album.travelId || albumByTravel.has(album.travelId)) continue
+      const cover =
+        storageKeyToUrl(album.coverMedia?.storageKey) ??
+        storageKeyToUrl(album.items?.[0]?.media?.storageKey) ??
+        null
+      albumByTravel.set(album.travelId, {
+        title: album.title,
+        cover,
+        photoCount: album._count?.items ?? 0,
+      })
+    }
+  }
+
   const grouped = new Map<number, TimelineEntry[]>()
 
   const push = (date: Date, entry: TimelineEntry) => {
@@ -106,14 +182,29 @@ export async function getTimeline(userId?: number | null): Promise<TimelineYear[
   for (const t of travels) {
     const date = toDate(t.startDate)
     if (!date) continue
+    const end = toDate(t.endDate)
+    const album = albumByTravel.get(t.id)
+    const cover =
+      t.cover ||
+      storageKeyToUrl(t.coverMedia?.storageKey) ||
+      album?.cover ||
+      null
+    // 天数按「含首尾」计算；没有结束日期时按 1 天（当天往返）
+    const dayCount = end ? Math.max(1, Math.round((end.getTime() - date.getTime()) / 86_400_000) + 1) : 1
     push(date, {
       id: t.id,
       type: 'travel',
       title: t.title,
       date: date.toISOString(),
       description: t.description || undefined,
+      location: t.location,
       slug: t.slug,
-      cover: t.cover,
+      cover,
+      albumCover: album?.cover ?? null,
+      albumTitle: album?.title ?? null,
+      photoCount: album?.photoCount ?? 0,
+      dayCount,
+      endDate: end ? end.toISOString() : null,
     })
   }
 
