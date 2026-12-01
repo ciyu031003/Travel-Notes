@@ -1,3 +1,34 @@
+## [1.30.23] - 2026-12-02
+
+> **动效与卡片体验升级**：移植 6 个开源动效原语（取形不用库）、移动端时间线改为「3D 悬浮卡片」滚动预览、
+> 「我的空间」Bento 化重排（记录/计划/相册）。已发版为 **1.30.23 / build 87**。
+
+### Added
+
+- **动效原语**（components/motion）：TiltCard（指针 3D 倾斜 + 高光）、SpotlightCard（光斑）、CountUp（数字滚动）、
+  RevealOnScroll（滚动入场）、StackCards（3 层堆叠）、MarqueeStrip（CSS 无限滚动）；触屏 / `prefers-reduced-motion` / 低端机自动降级，
+  零新增依赖、零 canvas/WebGL。演示页 `/dev/ui/motion-preview`（生产 404）。
+- **移动端时间线 3D 悬浮卡片**：纵向 scroll-snap 轨道 + perspective 1100px，中心卡 rotateX 0 / translateZ 0，
+  离开中心按距离饱和到 rotateX ∓10° / translateZ -130px / scale 0.92 / opacity 0.55；左侧丝线 + 节点 + 年份跳转；
+  参考 Web 端「卡片串联」与 Aceternity apple-cards-carousel 的深度衰减思路。
+
+### Changed
+
+- **我的空间模块优化**：顶部 Bento 总览（记录/计划/相册 + CountUp 数字）、旅行记录 4:5 海报横滑条（有封面显示真图）、
+  计划卡显示「N 天 · 已填 x/y · 预算」进度与参与人头像、相册三列 Bento（首图 2×2）；空态各自带 CTA。
+- `SpaceOverview.travels` 补 `coverUrl / endDate / dayCount`（服务端批量换封面 URL），海报可显示真实封面与天数。
+
+### Fixed
+
+- 时间线重复条目（memory #1/#2 各出现两次）：service 层按「type:id」去重，桌面端 duplicate key 告警一并消失。
+- 删除已无引用的旧统计条组件 SpaceStatStrip。
+
+### Verified
+
+- tsc 0 · eslint 0 error · app vitest **1327 passed**（新增 14 例）· 设计 token 门禁 ✅（再收敛 1 处，基线 287/340）；
+- 滚动性能：时间线 33 卡 19 屏 long task **0**、帧均值 16.7ms、每帧写 style ≤4；空间页静止 60fps、运行中 CSS 动画 0；
+- 390×844 亮/暗 + 320 宽 + reduce-motion 截图，无横向溢出、console 0 error。
+
 ## [1.30.22] - 2026-12-01
 
 > **体验优化一轮**：数据看板聚合下沉（首屏请求 22→3）、计划支持拖拽排序/滑天/快速添加/预算执行对比、
