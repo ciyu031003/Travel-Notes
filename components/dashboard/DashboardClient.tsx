@@ -35,9 +35,7 @@ import {
   latestMonthKey,
   monthKeyFromMs,
   shiftMonthKey,
-  travelIdOf,
 } from './dashboard-data'
-import { useExpenseSummary } from './use-expense-summary'
 import type { HeatRow } from './dashboard-data'
 import type { DashboardData, DashboardSummary, DashboardTravelPost, TravelsResponse } from './types'
 
@@ -52,8 +50,10 @@ import type { DashboardData, DashboardSummary, DashboardTravelPost, TravelsRespo
  *   shadcn registry chart 系列。全部「取形不用库」：没有新增依赖，
  *   图表是纯 CSS（柱状/热力）与手写 SVG（环形），动效只走 --motion-* token。
  *
- * 数据来源全部是既有接口：/api/dashboard（概览数字）、/api/me（天数，与「我的」同源）、
- * /api/travels（城市与最近动态的地理原文）、/api/travels/:id/expenses（花费聚合）。
+ * 数据来源：/api/dashboard（概览数字 + O1 服务端聚合的花费/预算/天数/按月）、
+ * /api/me（summary，与「我的」同源）、/api/travels（城市与最近动态的地理原文）。
+ * ⚠️ 2026-12-01 起花费不再逐本拉 /api/travels/:id/expenses（N+1 已删），
+ *    改为读 /api/dashboard 的 totalExpenseCents / budgetCents / monthly。
  */
 
 const SHARE_FGS = [
@@ -170,26 +170,45 @@ export default function DashboardClient({
     [posts],
   )
 
-  const travelIds = useMemo(
-    () => sortedPosts.map((post) => travelIdOf(post)).filter((id): id is number => id !== null),
-    [sortedPosts],
-  )
-  const travelDates = useMemo(() => {
-    const map: Record<number, string | undefined> = {}
-    for (const post of sortedPosts) {
-      const id = travelIdOf(post)
-      if (id !== null) map[id] = post.date
+  /**
+   * 花费口径（O1）：直接读 /api/dashboard 的服务端聚合字段。
+   *
+   * 旧实现在这里逐本旅行拉 /api/travels/:id/expenses 再自己相加 —— 17 段旅程就是
+   * 17 个请求（Network 里能数到），旅行越多首页越慢。现在聚合在服务端由
+   * lib/modules/dashboard/aggregate.ts 用 2 条 SQL 算完，前端只读字段。
+   *
+   * 字段缺失（老服务端 / 聚合失败）= spendReady false：花费格子显示「—」，
+   * 其余块照常展示 —— 不因为缺一块把整页打成错误态。
+   */
+  const spendReady = typeof data.totalExpenseCents === 'number'
+  const spendTotalYuan = (data.totalExpenseCents ?? 0) / 100
+  const spendCount = data.expenseCount ?? 0
+  const budgetTotalYuan = (data.budgetCents ?? 0) / 100
+  /** 'YYYY-MM' → 已记账金额（元）；服务端已补满 12 个月（含 0 月） */
+  const spendByMonth = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const point of data.monthly ?? []) {
+      if (!point || typeof point.month !== 'string') continue
+      map[point.month] = (point.expenseCents ?? 0) / 100
     }
     return map
-  }, [sortedPosts])
-
-  const expense = useExpenseSummary(travelIds, travelDates, travelIds.length > 0)
-  const spendReady = expense.status === 'ready' || expense.status === 'partial'
+  }, [data.monthly])
+  /**
+   * 真正「有账目」的月份：服务端把没有账目的月份补成了 0，
+   * 趋势窗口的回退判断不能把它们当成「有记录」，否则永远锚在本月、空图不回落。
+   */
+  const spendMonthKeys = useMemo(
+    () => Object.entries(spendByMonth).filter(([, value]) => value > 0).map(([key]) => key),
+    [spendByMonth],
+  )
+  /** 再往前 12 个月的已记账合计（元）；仅当窗口锚在本月时与服务端 previous 对得上 */
+  const previousSpendTotal = (data.previous?.expenseCents ?? 0) / 100
 
   const travelCount = summary?.travelCount ?? data.travelCount ?? 0
   const cities = useMemo(() => cityShares(sortedPosts), [sortedPosts])
   const cityCount = summary?.placeCount ?? data.placeCount ?? cities.total
-  const dayCount = summary?.travelDays ?? null
+  const dayCount =
+    typeof data.travelDays === 'number' ? data.travelDays : (summary?.travelDays ?? null)
   const photoCount = summary?.photoCount ?? data.totalPhotos ?? 0
   const provinceCount = summary?.provinceCount ?? data.provincesVisitedCount ?? 0
   const momentCount = summary?.momentCount ?? data.momentCount ?? 0
@@ -203,8 +222,8 @@ export default function DashboardClient({
    * 避免整卡空柱子；此时读数标题会改成具体月份区间，不谎称"近 12 个月"。
    */
   const dataAnchorKey = useMemo(
-    () => latestMonthKey([...Object.keys(monthlyTrips), ...Object.keys(expense.byMonth)]) ?? null,
-    [monthlyTrips, expense.byMonth],
+    () => latestMonthKey([...Object.keys(monthlyTrips), ...spendMonthKeys]) ?? null,
+    [monthlyTrips, spendMonthKeys],
   )
   const nowKey = useMemo(() => monthKeyFromMs(Date.now()), [])
   const sumWindow = (values: Record<string, number>, anchor: string): number => {
@@ -212,7 +231,7 @@ export default function DashboardClient({
     for (let i = 0; i < 12; i += 1) sum += values[shiftMonthKey(anchor, -i)] ?? 0
     return sum
   }
-  const nowHasData = sumWindow(monthlyTrips, nowKey) > 0 || sumWindow(expense.byMonth, nowKey) > 0
+  const nowHasData = sumWindow(monthlyTrips, nowKey) > 0 || sumWindow(spendByMonth, nowKey) > 0
   const anchorKey = nowHasData ? nowKey : (dataAnchorKey ?? nowKey)
   const windowIsNow = anchorKey === nowKey
   const tripSeries = useMemo(
@@ -220,8 +239,8 @@ export default function DashboardClient({
     [monthlyTrips, anchorKey],
   )
   const spendSeries = useMemo(
-    () => buildMonthSeries(expense.byMonth, anchorKey, 12),
-    [expense.byMonth, anchorKey],
+    () => buildMonthSeries(spendByMonth, anchorKey, 12),
+    [spendByMonth, anchorKey],
   )
 
   const [mode, setMode] = useState<TrendMode>('trips')
@@ -240,11 +259,15 @@ export default function DashboardClient({
   )
   const previousTotal = useMemo(() => {
     if (!anchorKey) return 0
-    const values = mode === 'trips' ? monthlyTrips : expense.byMonth
+    /**
+     * 花费的上期合计由服务端 previous 给出（按月明细只回传近 12 个月）。
+     * 只有锚点就是本月时才可比；窗口回退到历史月份时没有对应上期数据，按 0 处理。
+     */
+    if (mode === 'spend') return anchorKey === nowKey ? previousSpendTotal : 0
     let sum = 0
-    for (let i = 12; i < 24; i += 1) sum += values[shiftMonthKey(anchorKey, -i)] ?? 0
+    for (let i = 12; i < 24; i += 1) sum += monthlyTrips[shiftMonthKey(anchorKey, -i)] ?? 0
     return sum
-  }, [anchorKey, mode, monthlyTrips, expense.byMonth])
+  }, [anchorKey, mode, monthlyTrips, nowKey, previousSpendTotal])
   const delta = activePoint ? null : deltaOf(windowTotal, previousTotal)
   const headlineValue = activePoint ? activePoint.value : windowTotal
   const barMax = Math.max(1, ...series.map((point) => point.value))
@@ -279,24 +302,22 @@ export default function DashboardClient({
   const recent = sortedPosts.slice(0, 4)
   const isEmpty = travelCount === 0 && sortedPosts.length === 0
   const latest = sortedPosts.find((post) => formatDayCn(post.date) !== '')
-  const spendLabel = spendReady ? formatAmount(expense.total) : '—'
+  const spendLabel = spendReady ? formatAmount(spendTotalYuan) : '—'
   const spendCaption = spendReady
-    ? expense.count > 0
-      ? '已记账 ' + expense.count + ' 笔'
+    ? spendCount > 0
+      ? '已记账 ' + spendCount + ' 笔'
       : '还没记过账'
-    : expense.status === 'error'
-      ? '账本读取失败'
-      : expense.status === 'loading'
-        ? '账本汇总中'
-        : '还没记过账'
+    : '花费汇总暂不可用'
 
   const windowTrips = tripSeries.reduce((sum, point) => sum + point.value, 0)
   const trendCaption =
     mode === 'trips'
       ? windowTrips + ' 次出发在这 12 个月里 · 全部 ' + datedTravelCount(sortedPosts) + ' 次有日期'
-      : expense.budgetTotal > 0
-        ? '已记账 ' + expense.count + ' 笔 · 预算合计 ' + formatMoney(expense.budgetTotal)
-        : '已记账 ' + expense.count + ' 笔 · 覆盖 ' + expense.travelsCounted + ' 本旅行的账本'
+      : budgetTotalYuan > 0
+        ? '已记账 ' + spendCount + ' 笔 · 预算合计 ' + formatMoney(budgetTotalYuan)
+        : spendCount > 0
+          ? '已记账 ' + spendCount + ' 笔 · 按记账月份归月'
+          : '还没记过账'
 
   const firstPoint = series[0]
   const lastPoint = series[series.length - 1]

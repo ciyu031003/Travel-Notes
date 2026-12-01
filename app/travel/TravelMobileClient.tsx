@@ -29,6 +29,9 @@ interface PostMeta {
   slug: string
   title: string
   date: string
+  /** 返程日 / 共几天（O1：/api/travels 新增，海报据此显示「地点 · 日期 · N 天」） */
+  endDate?: string
+  dayCount?: number | null
   description?: string
   cover?: string
   images?: string[]

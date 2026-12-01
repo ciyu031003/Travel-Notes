@@ -1,11 +1,15 @@
 /**
- * 数据看板 · 数据契约（只读现有接口，不新增后端字段）
+ * 数据看板 · 数据契约
  *
- * 三个数据源全是仓库里已有的接口，本文件只描述它们的响应形态：
+ * 数据源全是既有接口，本文件只描述它们的响应形态：
  *   · /api/dashboard   —— 旅行 / 城市 / 照片 / 省份 / 旅行类型（lib/services/dashboard.service.ts）
- *   · /api/me          —— summary（天数真正来源，与「我的」页同一份统计事实源）
+ *                         + 花费/预算/天数/按月聚合（O1，lib/modules/dashboard/aggregate.ts）
+ *   · /api/me          —— summary（与「我的」页同一份统计事实源）
  *   · /api/travels     —— 最近动态与「城市分布」的 location 原文（Travel 行 + 旧文章合并）
- *   · /api/travels/:id/expenses —— 已记账花销（逐本旅行，见 use-expense-summary.ts）
+ *
+ * 2026-12-01（O1）起，花费不再由前端逐本拉 /api/travels/:id/expenses 聚合，
+ * 而是消费 /api/dashboard 的 totalExpenseCents / budgetCents / monthly 等字段；
+ * 这些字段是 additive 的 —— 老客户端忽略它们，新客户端在字段缺失时按「无数据」渲染。
  */
 
 /** /api/dashboard 的 travelPosts 元素（Travel 行映射出的假文章，或旧 Post） */
@@ -27,6 +31,16 @@ export interface DashboardTypeStat {
   count: number
 }
 
+/** /api/dashboard → monthly 元素（近 12 个月，含 0 月） */
+export interface DashboardMonthlyPoint {
+  /** 'YYYY-MM'（本地日历月） */
+  month: string
+  /** 该月出发的旅行数 */
+  trips: number
+  /** 该月已记账花销（分） */
+  expenseCents: number
+}
+
 /** GET /api/dashboard */
 export interface DashboardData {
   provinceStats: Array<{ name: string; count: number }>
@@ -39,6 +53,18 @@ export interface DashboardData {
   totalLikes: number
   travelPosts?: DashboardTravelPost[]
   travelTypeStats?: DashboardTypeStat[]
+  /**
+   * ↓ O1 服务端聚合（老服务端没有这些字段 → undefined）。
+   * 三个金额字段都是「分」，展示前除以 100。
+   */
+  totalExpenseCents?: number
+  budgetCents?: number
+  expenseCount?: number
+  /** 有起止日期的旅行累计天数（与 /api/me 的 summary.travelDays 同口径） */
+  travelDays?: number
+  monthly?: DashboardMonthlyPoint[]
+  /** 再往前 12 个月的合计（趋势「较上期」） */
+  previous?: { trips: number; expenseCents: number }
 }
 
 /** GET /api/me → data.summary */
@@ -61,23 +87,4 @@ export interface MeProfile {
 /** GET /api/travels */
 export interface TravelsResponse {
   posts?: DashboardTravelPost[]
-}
-
-export type ExpenseStatus = 'idle' | 'loading' | 'ready' | 'partial' | 'error'
-
-/** 逐本旅行账本聚合（前端汇总；无服务端聚合接口） */
-export interface ExpenseSummary {
-  status: ExpenseStatus
-  /** 已记账金额合计（元） */
-  total: number
-  /** 已记账条数 */
-  count: number
-  /** 预算合计（元）；没填过预算的旅行不计入 */
-  budgetTotal: number
-  /** 'YYYY-MM' → 金额（元）；月份取 happenedAt，缺失时回退到出发月 */
-  byMonth: Record<string, number>
-  /** 参与统计的旅行本数 */
-  travelsCounted: number
-  /** 超过上限只统计最近 N 本（旅行太多时避免一次打几十个请求） */
-  truncated: boolean
 }

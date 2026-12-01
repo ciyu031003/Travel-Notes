@@ -10,6 +10,7 @@ import { Icon } from '@/components/mobile/Icon'
 import { DateField } from '@/components/travel/DateRangePicker'
 import { toast } from '@/lib/mobile/toast-store'
 import { apiUrl } from '@/lib/api-base'
+import { localDayKey, sortedLocalDayKeys } from '../_shared/local-day'
 
 /**
  * 「纪念日与相册锁」（2026-11-16 新增）。
@@ -39,7 +40,14 @@ export default function AlbumLockPage() {
         const res = await fetch(apiUrl('/api/admin/settings/anniversary'), { credentials: 'include' })
         if (!res.ok) throw new Error('读取失败')
         const json = (await res.json()) as { anniversaryStart?: string | null }
-        const configured = typeof json?.anniversaryStart === 'string' ? json.anniversaryStart.slice(0, 10) : ''
+        /**
+         * 口令日期一律用**本地日历日**（YYYY-MM-DD）。
+         * 此前这里对 anniversaryStart / 纪念日记录直接 slice(0,10) —— 记录下发的
+         * 是 UTC 串（2023-05-19T16:00Z），切出来比用户看到的纪念日早一天，
+         * 照卡片日期输入会被服务端判错（相册锁打不开的根因之一）。
+         */
+        const configured =
+          typeof json?.anniversaryStart === 'string' ? localDayKey(json.anniversaryStart) : ''
         if (!alive) return
         setValue(configured)
         setOriginal(configured || null)
@@ -56,10 +64,9 @@ export default function AlbumLockPage() {
           const listJson = listRes.ok
             ? ((await listRes.json().catch(() => null)) as { anniversaries?: { date?: string }[] } | null)
             : null
-          const dates = (Array.isArray(listJson?.anniversaries) ? listJson.anniversaries : [])
-            .map((item) => (typeof item?.date === 'string' ? item.date.slice(0, 10) : ''))
-            .filter(Boolean)
-            .sort()
+          const dates = sortedLocalDayKeys(
+            Array.isArray(listJson?.anniversaries) ? listJson.anniversaries : [],
+          )
           if (!alive) return
           setEffective(dates.length > 0 ? { date: dates[0], source: 'record' } : null)
         }

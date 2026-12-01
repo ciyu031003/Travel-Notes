@@ -3,6 +3,7 @@ import { getPostService } from '@/lib/container'
 import { getCurrentUser } from '@/lib/current-user'
 import { applyCacheControl } from '@/lib/http-cache'
 import { listTravels } from '@/lib/modules/travel/travel.service'
+import { resolveTravelDayCount } from './travel-meta'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,6 +35,14 @@ export async function GET(_request: NextRequest) {
       slug: t.slug,
       title: t.title,
       date: t.startDate ?? '',
+      /**
+       * O1：返程日 + 天数（含首尾，同日=1、无结束日回退 1）。
+       * 此前接口只给出发日，海报/列表只能显示一个日期、看不出"去了几天"；
+       * 天数由 startDate/endDate 直接算（不依赖 TravelDay 行是否已生成，
+       * 没有日期时才回退到旅行里"天"的行数）——见 ./travel-meta.ts。
+       */
+      endDate: t.endDate ?? undefined,
+      dayCount: resolveTravelDayCount(t.startDate, t.endDate, t.dayCount),
       description: t.description ?? undefined,
       // cover 已由 listTravels 规范化为封面缩略图/原图 URL（coverMedia 优先，回退 legacy cover 绝对化）
       cover: t.cover ?? undefined,

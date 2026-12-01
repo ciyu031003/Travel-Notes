@@ -29,6 +29,10 @@ export interface TravelPosterPost {
   slug: string
   title: string
   date?: string
+  /** 返程日（O1：/api/travels 新增；空 = 一日游或没填） */
+  endDate?: string
+  /** 共几天（O1：含首尾，同日=1；空 = 旧接口/旧文章，不显示天数） */
+  dayCount?: number | null
   description?: string
   cover?: string
   images?: string[]
@@ -54,12 +58,27 @@ function posterMonogram(title: string): string {
   return clean.slice(0, 1) || '旅'
 }
 
-function metaParts(post: TravelPosterPost): string[] {
-  const parts: string[] = []
-  if (post.location) parts.push(post.location)
-  if (post.date) parts.push(formatDate(post.date))
+/** 元信息里的一段（带自己的图标，避免"有没有地点"影响图标落位） */
+interface PosterMetaPart {
+  key: string
+  text: string
+  icon?: typeof MapPin
+}
+
+/**
+ * 海报元信息：地点 · 日期 · N 天 · 照片数。
+ * 「N 天」来自 /api/travels 的 dayCount（O1）；旧数据没有这个字段时整段不出现，
+ * 不显示"未知天数"这种噪音。
+ */
+function metaParts(post: TravelPosterPost): PosterMetaPart[] {
+  const parts: PosterMetaPart[] = []
+  if (post.location) parts.push({ key: 'location', text: post.location, icon: MapPin })
+  if (post.date) parts.push({ key: 'date', text: formatDate(post.date), icon: CalendarDays })
+  if (typeof post.dayCount === 'number' && Number.isFinite(post.dayCount) && post.dayCount > 0) {
+    parts.push({ key: 'days', text: post.dayCount + ' 天' })
+  }
   const photoCount = post.images?.length ?? 0
-  if (photoCount > 0) parts.push(photoCount + ' 张照片')
+  if (photoCount > 0) parts.push({ key: 'photos', text: photoCount + ' 张照片' })
   return parts
 }
 
@@ -172,14 +191,10 @@ export default function TravelJourneyPoster({
           {meta.length > 0 && (
             <p className="tjp-meta">
               {meta.map((part, i) => (
-                <span key={part} className="tjp-meta-item">
+                <span key={part.key} className="tjp-meta-item">
                   {i > 0 && <span className="tjp-dot" aria-hidden="true" />}
-                  {i === 0 && post.location ? (
-                    <Icon icon={MapPin} size="sm" />
-                  ) : i === 1 && post.date ? (
-                    <Icon icon={CalendarDays} size="sm" />
-                  ) : null}
-                  <span>{part}</span>
+                  {part.icon ? <Icon icon={part.icon} size="sm" /> : null}
+                  <span>{part.text}</span>
                 </span>
               ))}
             </p>
@@ -257,6 +272,9 @@ export function TravelJourneyRestList({
                 <span className="tjp-rest-meta">
                   {post.location ? <>{post.location} · </> : null}
                   {formatDate(post.date || '')}
+                  {typeof post.dayCount === 'number' && post.dayCount > 0
+                    ? ' · ' + post.dayCount + ' 天'
+                    : null}
                 </span>
               </span>
               <Icon icon={ChevronRight} size="sm" className="tjp-rest-arrow" />

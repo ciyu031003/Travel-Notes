@@ -19,6 +19,7 @@ import { Heart } from '@/lib/mobile/icon-system'
 import { LargeTitle } from '@/components/mobile/LargeTitle'
 import { ListSection, ListRow } from '@/components/mobile/ListRow'
 import { apiUrl } from '@/lib/api-base'
+import { localDayKey, sortedLocalDayKeys } from '../_shared/local-day'
 import { useApi } from '@/lib/client/use-api'
 import { isMobileShell } from '@/lib/routes'
 import { toast } from '@/lib/mobile/toast-store'
@@ -114,7 +115,9 @@ export default function MeSettingsPage() {
       }
       if (!res.ok) throw new Error('read failed')
       const json = (await res.json()) as { anniversaryStart?: string | null }
-      const configured = typeof json?.anniversaryStart === 'string' ? json.anniversaryStart.slice(0, 10) : ''
+      /** 口令日期按本地日历日显示（与服务端校验口径一致，见 ../_shared/local-day.ts） */
+      const configured =
+        typeof json?.anniversaryStart === 'string' ? localDayKey(json.anniversaryStart) : ''
       if (configured) {
         if (alive) setLock({ state: 'set', date: configured, source: 'settings' })
         return
@@ -129,10 +132,9 @@ export default function MeSettingsPage() {
       const listJson = listRes.ok
         ? ((await listRes.json().catch(() => null)) as { anniversaries?: { date?: string }[] } | null)
         : null
-      const dates = (Array.isArray(listJson?.anniversaries) ? listJson.anniversaries : [])
-        .map((item) => (typeof item?.date === 'string' ? item.date.slice(0, 10) : ''))
-        .filter(Boolean)
-        .sort()
+      const dates = sortedLocalDayKeys(
+        Array.isArray(listJson?.anniversaries) ? listJson.anniversaries : [],
+      )
       if (!alive) return
       setLock(dates.length > 0 ? { state: 'set', date: dates[0], source: 'record' } : { state: 'unset' })
     }
