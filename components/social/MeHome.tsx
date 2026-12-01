@@ -292,8 +292,8 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
   const upcoming = profile.upcomingTravel
 
   return (
-    <div className="m-mobile-page m-bottom-nav-safe bg-[var(--ui-social-bg)] text-[var(--ui-social-text)]">
-      <div className="pointer-events-none fixed inset-x-0 top-0 h-[420px] bg-[radial-gradient(60%_60%_at_50%_-10%,rgba(232,179,106,0.10),transparent_65%),radial-gradient(40%_40%_at_100%_0%,rgba(126,147,173,0.05),transparent_60%)]" />
+    <main id="main-content" className="m-mobile-page m-bottom-nav-safe bg-[var(--ui-social-bg)] text-[var(--ui-social-text)]">
+      <div className="m2-ambient-glow pointer-events-none fixed inset-x-0 top-0 h-[420px]" />
 
       <div className="m-safe-top relative mx-auto max-w-2xl lg:max-w-6xl px-4 pb-6 sm:px-6 sm:pt-8">
         <PullToRefresh onRefresh={refreshAll}>
@@ -312,7 +312,7 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
             >
               <Icon icon={Bell} size="md" />
               {unread > 0 && (
-                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--danger)] ring-2 ring-[var(--ui-social-surface)]" />
+                <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-[var(--m-danger)] ring-2 ring-[var(--ui-social-surface)]" />
               )}
             </Link>
           </header>
@@ -320,7 +320,7 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
           <header className="mb-5 hidden items-center justify-between gap-3 md:flex">
             <div className="min-w-0">
               <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ui-social-accent)]">My Archive</p>
-              <h1 className="mt-1.5 truncate text-[26px] font-semibold leading-none tracking-tight">我的</h1>
+              <h1 className="mt-1.5 truncate text-[24px] font-semibold leading-none tracking-tight">我的</h1>
             </div>
             <div className="flex shrink-0 items-center gap-1.5">
               <Link
@@ -395,7 +395,7 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
               <span className="relative m2-icon-box m2-tone-honey">
                 <Icon icon={Bell} size="md" />
                 {unread > 0 && (
-                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--danger)] px-1 text-[10px] font-semibold text-white">
+                  <span className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[var(--m-danger)] px-1 text-[11px] font-semibold text-white">
                     {unread > 99 ? '99+' : unread}
                   </span>
                 )}
@@ -455,8 +455,8 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
                   <Icon icon={Users} size="md" />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[14px] font-semibold">还没有共享空间</span>
-                  <span className="mt-0.5 block text-[12px] text-[var(--m-muted)]">
+                  <span className="block text-[15px] font-semibold">还没有共享空间</span>
+                  <span className="mt-0.5 block text-[13px] text-[var(--m-muted)]">
                     邀请 TA 一起经营旅行记录，创建后会像旅程一样出现在这里
                   </span>
                 </span>
@@ -643,6 +643,6 @@ export default function MeHome({ initial }: { initial: MeProfile }) {
           {saving ? '保存中…' : '保存'}
         </button>
       </Modal>
-    </div>
+    </main>
   )
 }

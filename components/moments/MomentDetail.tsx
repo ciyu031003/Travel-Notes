@@ -179,7 +179,7 @@ export default function MomentDetail({ momentId }: { momentId: string }) {
               </div>
               <div className="mt-4 flex items-center gap-2 border-t border-[var(--m-line)] pt-3">
                 <LikeButton targetType="moment" targetId={String(moment.id)} size="sm" />
-                <span className="inline-flex min-h-[40px] items-center gap-1 px-2 text-[12px] text-[var(--m-muted)]">
+                <span className="inline-flex min-h-[40px] items-center gap-1 px-2 text-[13px] text-[var(--m-muted)]">
                   <Icon icon={MessageCircle} size="sm" tone="muted" />
                   <span className="tabular-nums">{comments.length}</span>
                 </span>

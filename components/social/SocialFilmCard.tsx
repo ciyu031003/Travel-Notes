@@ -146,9 +146,9 @@ function QuickFavorite({
       aria-label={loginHref ? '登录后收藏' : isFavorited ? '取消收藏' : '收藏'}
       className={cn(
         'm-pressable inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold tabular-nums',
-        'backdrop-blur-md transition-colors',
-        // 与 QuickLike 的 on-media 变体同一套：永远压在照片上，必须用固定浅色 + 半透明底
-        'bg-black/45 text-white ring-1 ring-white/25',
+        'transition-colors',
+        // 与 QuickLike 的 on-media 变体同一套：永远压在照片上，玻璃底由 .m2-media-chip 统一给（够深才过 AA）
+        'm2-media-chip text-white',
         isFavorited && 'text-travel-bloom',
         pending && 'opacity-80',
         className,
@@ -330,10 +330,10 @@ export default function SocialFilmCard({
 
   if (variant === 'hero') {
     return (
-      <div className={cn('group relative block w-full overflow-hidden rounded-[22px] bg-[var(--ui-social-surface)] text-left ring-1 ring-[var(--ui-social-line)] shadow-[var(--m-shadow-l1)]', className)}>
+      <div className={cn('group relative block w-full overflow-hidden rounded-[24px] bg-[var(--ui-social-surface)] text-left ring-1 ring-[var(--ui-social-line)] shadow-[var(--m-shadow-l1)]', className)}>
         {openLayer}
         {cover('aspect-[16/10]')}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050505]/90 via-[#050505]/15 to-transparent" />
+        <div className="m2-media-scrim-strong pointer-events-none absolute inset-0" />
         {cityName && (
           <div className="pointer-events-none absolute left-3 top-3 z-[2] sm:left-5 sm:top-5">
             <LiquidGlassLocation location={cityName} />

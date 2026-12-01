@@ -9,22 +9,22 @@ export default function Footer() {
       <div className="container-custom py-8">
         <div className="grid md:grid-cols-3 gap-8">
           <div>
-            <h3 className="font-bold text-lg mb-4 text-travel-inkStrong flex items-center gap-2">
+            <h3 className="font-bold text-lg mb-4 text-travel-inkStrong dark:text-shell-text flex items-center gap-2">
               <Icon icon={MapPin} size="md" className="text-travel-accent" />
               甜途
             </h3>
-            <p className="text-travel-ink text-sm">
+            <p className="text-travel-ink dark:text-shell-muted text-sm">
               记录每一次出发与归来，沉淀属于你的旅行记忆。<br />
               一个收藏旅途与故事的数字旅行空间。
             </p>
           </div>
           <div>
             <h4 className="font-semibold mb-4">快速导航</h4>
-            <ul className="space-y-2 text-sm text-travel-ink">
-              <li><Link href="/" className="hover:text-travel-accentStrong transition-colors">首页</Link></li>
-              <li><Link href="/travel" className="hover:text-travel-accentStrong transition-colors">旅行记录</Link></li>
-              <li><Link href="/timeline" className="hover:text-travel-accentStrong transition-colors">时间线</Link></li>
-              <li><Link href="/moments" className="hover:text-travel-accentStrong transition-colors">碎碎念</Link></li>
+            <ul className="space-y-2 text-sm text-travel-ink dark:text-shell-muted">
+              <li><Link href="/" className="hover:text-travel-accentStrong dark:text-shell-muted dark:hover:text-white transition-colors">首页</Link></li>
+              <li><Link href="/travel" className="hover:text-travel-accentStrong dark:text-shell-muted dark:hover:text-white transition-colors">旅行记录</Link></li>
+              <li><Link href="/timeline" className="hover:text-travel-accentStrong dark:text-shell-muted dark:hover:text-white transition-colors">时间线</Link></li>
+              <li><Link href="/moments" className="hover:text-travel-accentStrong dark:text-shell-muted dark:hover:text-white transition-colors">碎碎念</Link></li>
             </ul>
           </div>
           <div>
@@ -36,7 +36,7 @@ export default function Footer() {
                 aria-label="下载甜途 App"
                 className="p-2 rounded-lg bg-travel-sakura/30 hover:bg-travel-sakura/60 transition-colors"
               >
-                <Icon icon={Smartphone} size="md" className="text-travel-ink" />
+                <Icon icon={Smartphone} size="md" className="text-travel-ink dark:text-shell-text" />
               </Link>
             </div>
           </div>

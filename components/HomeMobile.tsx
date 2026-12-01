@@ -191,7 +191,7 @@ function MobileMoments({ moments }: { moments: HomeMoment[] }) {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-[13px] font-semibold">还没有碎碎念</span>
-            <span className="mt-0.5 block truncate text-[12px] text-[var(--m-muted)]">来写下此刻的心情吧</span>
+            <span className="mt-0.5 block truncate text-[13px] text-[var(--m-muted)]">来写下此刻的心情吧</span>
           </span>
           <Icon icon={ArrowRight} size="sm" tone="faint" />
         </Link>
@@ -398,7 +398,7 @@ export default function HomeMobile({
             </div>
           </header>
 
-          <main className="m2-gutter space-y-6 pb-8">
+          <div className="m2-gutter space-y-6 pb-8">
             {/* ── 记录入口（唯一）：页面第一屏唯一的"记一笔"落点 ──
                 有未归档旅程 → 直接进那条旅程（记一笔 / 传照片 / 记花费都在里面）；
                 没有 → 进 /travel/new。文案与 aria-label 都随状态变，见 recordHref。 */}
@@ -451,7 +451,7 @@ export default function HomeMobile({
                       <Link
                         href={travelDetailHref(active.slug)}
                         aria-label={`打开《${active.title}》`}
-                        className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 bg-[rgba(58,20,36,0.48)] text-white backdrop-blur-md"
+                        className="m2-media-chip flex h-11 w-11 items-center justify-center rounded-full border border-white/20 text-white"
                       >
                         <Icon icon={ArrowRight} size="md" />
                       </Link>
@@ -461,11 +461,11 @@ export default function HomeMobile({
                       <p className="text-[11px] text-white/90">
                         {active.location || '还没填目的地'} · 已有 {active.photoCount} 张照片
                       </p>
-                      <h2 className="mt-1 line-clamp-1 text-[26px] font-bold leading-tight">{active.title}</h2>
+                      <h2 className="mt-1 line-clamp-1 text-[24px] font-bold leading-tight">{active.title}</h2>
                       <div className="mt-4 grid grid-cols-2 gap-2">
                         <Link
                           href={travelDetailHref(active.slug)}
-                          className="m-press inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] bg-white text-[14px] font-semibold text-[var(--m-tone-accent-fg)]"
+                          className="m-press inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] bg-[var(--m-cta-bg)] text-[15px] font-semibold text-[var(--m-on-accent)]"
                         >
                           <Icon icon={PenLine} size="sm" />
                           打开旅程
@@ -474,7 +474,7 @@ export default function HomeMobile({
                           type="button"
                           onClick={() => void confirmDraft(active.id)}
                           disabled={confirmingId === active.id}
-                          className="m-press inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] border border-white/35 bg-white/15 text-[14px] font-semibold text-white backdrop-blur-md disabled:opacity-60"
+                          className="m-press inline-flex min-h-[48px] items-center justify-center gap-2 rounded-[12px] border border-white/35 bg-white/15 text-[15px] font-semibold text-white backdrop-blur-md disabled:opacity-60"
                         >
                           <Icon icon={CheckCircle2} size="sm" />
                           {confirmingId === active.id ? '归档中…' : '完成归档'}
@@ -547,22 +547,22 @@ export default function HomeMobile({
 
               <div className="mt-4 grid grid-cols-3 gap-2 px-4">
                 <div className="text-center">
-                  <b className="block text-[22px] leading-none tabular-nums text-[var(--m-accent-strong)]">{provincesVisitedCount}</b>
+                  <b className="block text-[24px] leading-none tabular-nums text-[var(--m-accent-strong)]">{provincesVisitedCount}</b>
                   <span className="mt-1 block text-[11px] text-[var(--m-faint)]">点亮省份</span>
                 </div>
                 <div className="border-x border-[var(--m-line)] text-center">
-                  <b className="block text-[22px] leading-none tabular-nums text-[var(--m-tone-sun-fg)]">{travelPosts.length}</b>
+                  <b className="block text-[24px] leading-none tabular-nums text-[var(--m-tone-sun-fg)]">{travelPosts.length}</b>
                   <span className="mt-1 block text-[11px] text-[var(--m-faint)]">旅行篇数</span>
                 </div>
                 <div className="text-center">
-                  <b className="block text-[22px] leading-none tabular-nums text-[var(--m-tone-mint-fg)]">{totalPhotos}</b>
+                  <b className="block text-[24px] leading-none tabular-nums text-[var(--m-tone-mint-fg)]">{totalPhotos}</b>
                   <span className="mt-1 block text-[11px] text-[var(--m-faint)]">照片张数</span>
                 </div>
               </div>
 
               <Link
                 href="/travel"
-                className="relative mt-4 block h-[176px] overflow-hidden border-t border-[var(--m-line)] bg-[linear-gradient(140deg,#FFE6EE,#FFF8F3_52%,#FFF1CF)] dark:bg-[linear-gradient(140deg,#3A1D28,#241720_52%,#3D2D16)]"
+                className="m2-map-plate relative mt-4 block h-[176px] overflow-hidden border-t border-[var(--m-line)]"
                 aria-label={`打开旅行地图，已点亮 ${provincesVisitedCount} 个省份`}
               >
                 <HeroFootprintMapLazy posts={travelPosts} countBadges={false} />
@@ -598,8 +598,8 @@ export default function HomeMobile({
               {recent.length === 0 ? (
                 <Link href="/travel" className="m2-card m-press flex items-center justify-between p-5">
                   <div>
-                    <p className="text-[14px] font-semibold">还没有旅行记录</p>
-                    <p className="mt-1 text-[12px] text-[var(--m-muted)]">去旅行地图看看，或记录第一次出发</p>
+                    <p className="text-[15px] font-semibold">还没有旅行记录</p>
+                    <p className="mt-1 text-[13px] text-[var(--m-muted)]">去旅行地图看看，或记录第一次出发</p>
                   </div>
                   <Icon icon={ArrowRight} size="md" tone="accent" />
                 </Link>
@@ -611,7 +611,7 @@ export default function HomeMobile({
                       href={travelDetailHref(post.slug)}
                       className="w-[150px] flex-none snap-start"
                     >
-                      <div className="relative h-[148px] w-full overflow-hidden rounded-[18px] bg-[var(--m-surface-2)]">
+                      <div className="relative h-[148px] w-full overflow-hidden rounded-[20px] bg-[var(--m-surface-2)]">
                         {post.cover ? (
                           <Image src={post.cover} alt={post.title} fill sizes="150px" className="object-cover" onError={(e) => { e.currentTarget.style.display = 'none' }} />
                         ) : (
@@ -619,7 +619,7 @@ export default function HomeMobile({
                             <Icon icon={MapPin} size="lg" tone="faint" />
                           </div>
                         )}
-                        <div className="absolute inset-0 bg-[linear-gradient(to_top,rgba(58,20,36,0.72),transparent_60%)]" />
+                        <div className="m2-media-scrim absolute inset-0" />
                         <div className="absolute inset-x-0 bottom-0 p-3.5 text-white">
                           <p className="text-[11px] text-white/85">{post.location || '未填写地点'}</p>
                           <p className="mt-0.5 line-clamp-1 text-[15px] font-bold">{post.title}</p>
@@ -647,15 +647,15 @@ export default function HomeMobile({
                     const tones = ['m2-tone-pink', 'm2-tone-honey', 'm2-tone-lavender'] as const
                     return (
                       <div key={item.id} className={`m2-card p-4 ${tones[i % tones.length]}`}>
-                        <p className="text-[11px] font-semibold opacity-80">
+                        <p className="text-[11px] font-semibold text-[var(--m-muted)]">
                           {item.recurring ? '周年纪念' : '纪念日'} · {formatAnniversaryDate(item.date)}
                         </p>
-                        <p className="mt-2 line-clamp-1 text-[14px] font-semibold">{item.title}</p>
+                        <p className="mt-2 line-clamp-1 text-[15px] font-semibold text-[var(--m-text)]">{item.title}</p>
                         <div className="mt-3 flex items-end gap-1">
-                          <span className="text-[26px] font-bold leading-none tabular-nums">{days}</span>
-                          <span className="pb-0.5 text-[11px] opacity-80">天</span>
+                          <span className="text-[24px] font-bold leading-none tabular-nums">{days}</span>
+                          <span className="pb-0.5 text-[11px] text-[var(--m-muted)]">天</span>
                         </div>
-                        <p className="mt-1 text-[11px] opacity-75">{days === 0 ? '就是今天' : '距离这个日子还有'}</p>
+                        <p className="mt-1 text-[11px] text-[var(--m-muted)]">{days === 0 ? '就是今天' : '距离这个日子还有'}</p>
                       </div>
                     )
                   })}
@@ -666,7 +666,7 @@ export default function HomeMobile({
             <footer className="pt-6 text-center text-[11px] text-[var(--m-faint)]">
               甜途 · 把走过的路，变成值得记住的故事
             </footer>
-          </main>
+          </div>
         </div>
       </PullToRefresh>
 

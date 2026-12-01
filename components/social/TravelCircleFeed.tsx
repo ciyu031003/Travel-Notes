@@ -876,16 +876,17 @@ export default function TravelCircleFeed() {
     : ''
 
   return (
-    <MobilePageShell
-      className="bg-[var(--ui-social-bg)] text-[var(--ui-social-text)]"
-      contentClassName="relative mx-auto max-w-6xl px-4 pb-8 sm:px-6 sm:pt-8"
-    >
-      <div className="pointer-events-none fixed inset-x-0 top-0 h-[420px] overflow-hidden bg-[radial-gradient(60%_60%_at_50%_-10%,rgba(232,179,106,0.10),transparent_65%),radial-gradient(40%_40%_at_100%_0%,rgba(126,147,173,0.06),transparent_60%)]" />
+    <main id="main-content" className="bg-[var(--ui-social-bg)] text-[var(--ui-social-text)]">
+      <MobilePageShell
+        className="bg-[var(--ui-social-bg)]"
+        contentClassName="relative mx-auto max-w-6xl px-4 pb-8 sm:px-6 sm:pt-8"
+      >
+      <div className="m2-ambient-glow pointer-events-none fixed inset-x-0 top-0 h-[420px] overflow-hidden" />
         <PullToRefresh onRefresh={() => refreshFirstPage()}>
         <header className="m-enter mb-7 hidden items-start justify-between gap-4 md:flex">
           <div>
             <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ui-social-accent)]">Travel Circle</p>
-            <h1 className="mt-1.5 text-[30px] font-semibold leading-none tracking-tight text-[var(--ui-social-text)]">旅行圈</h1>
+            <h1 className="mt-1.5 text-[32px] font-semibold leading-none tracking-tight text-[var(--ui-social-text)]">旅行圈</h1>
             <p className="mt-2 max-w-md text-sm leading-6 text-[var(--ui-social-muted)]">看看别人眼中的世界，发现正在发生的旅途。</p>
           </div>
           <div className="hidden shrink-0 items-center gap-2 sm:flex">
@@ -985,7 +986,7 @@ export default function TravelCircleFeed() {
         ) : posts.length === 0 ? (
           <>
           <div className="relative hidden overflow-hidden rounded-[2rem] bg-[var(--ui-social-surface-60)] px-6 py-28 text-center ring-1 ring-[var(--ui-social-line)] md:block">
-            <div className="absolute inset-0 bg-[radial-gradient(40%_50%_at_50%_30%,rgba(232,179,106,0.08),transparent_70%)]" />
+            <div className="m2-ambient-glow-center absolute inset-0" />
             <div className="relative">
               <Icon icon={Compass} size="lg" tone="accent" className="mx-auto" />
               <p className="mt-4 text-base text-[var(--ui-social-text)]">
@@ -1151,6 +1152,7 @@ export default function TravelCircleFeed() {
           </>
         )}
         </PullToRefresh>
-    </MobilePageShell>
+      </MobilePageShell>
+    </main>
   )
 }

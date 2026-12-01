@@ -118,10 +118,10 @@ const MomentTimeline = forwardRef<MomentTimelineHandle, { limit?: number }>(func
         <span className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--m-accent-soft)] text-[var(--m-accent-strong)]">
           <Icon icon={Inbox} size="md" />
         </span>
-        <p className="mt-4 text-[14px] font-semibold text-[var(--m-text)]">
+        <p className="mt-4 text-[15px] font-semibold text-[var(--m-text)]">
           还没有碎碎念
         </p>
-        <p className="mt-1.5 text-[12px] text-[var(--m-muted)]">
+        <p className="mt-1.5 text-[13px] text-[var(--m-muted)]">
           把脑海里一闪而过的念头留在这里吧
         </p>
       </div>
@@ -149,7 +149,7 @@ const MomentTimeline = forwardRef<MomentTimelineHandle, { limit?: number }>(func
               aria-label="查看这条碎碎念的详情与留言"
             >
               <Icon icon={Quote} size="sm" className="mb-2 text-[var(--m-accent)]" />
-              <p className="whitespace-pre-wrap break-words text-[14px] leading-7 text-[var(--m-text)]">
+              <p className="whitespace-pre-wrap break-words text-[15px] leading-7 text-[var(--m-text)]">
                 {moment.content}
               </p>
             </Link>
@@ -180,7 +180,7 @@ const MomentTimeline = forwardRef<MomentTimelineHandle, { limit?: number }>(func
               <div className="flex shrink-0 items-center gap-1">
                 <Link
                   href={`/moments/detail?id=${moment.id}#comments`}
-                  className="m-pressable inline-flex min-h-[40px] items-center gap-1 rounded-full px-2.5 text-[12px] text-[var(--m-muted)]"
+                  className="m-pressable inline-flex min-h-[40px] items-center gap-1 rounded-full px-2.5 text-[13px] text-[var(--m-muted)]"
                   aria-label={`查看 ${moment.commentCount ?? 0} 条留言`}
                 >
                   <Icon icon={MessageCircle} size="sm" tone="muted" />

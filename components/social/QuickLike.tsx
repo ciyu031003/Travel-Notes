@@ -94,9 +94,9 @@ export default function QuickLike({
       aria-label={loginHref ? '登录后点赞' : isLiked ? '取消点赞' : '点赞'}
       className={cn(
         'm-pressable inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-sm font-semibold tabular-nums',
-        'backdrop-blur-md transition-colors',
+        'transition-colors',
         variant === 'on-media'
-          ? 'bg-black/45 text-white ring-1 ring-white/25'
+          ? 'm2-media-chip text-white'
           : 'bg-[var(--ui-social-surface)] text-[var(--ui-social-muted)] ring-1 ring-[var(--ui-social-line)]',
         isLiked && 'text-travel-bloom',
         pending && 'opacity-80',
