@@ -1,0 +1,699 @@
+/* =========================================================================
+   移动端时间线 · 3D 悬浮卡片轨道（M2，2026-12-02）
+   -------------------------------------------------------------------------
+   视觉语言移植自 Web 端「旅行的丝线」（app/web-timeline.css +
+   components/web/timeline/WebTimeline.tsx）：一根线贯穿、卡片挂在线上、
+   日期 / 序号 / 封面 / 元信息。移动端换成**纵向 scroll-snap 轨道**（参考
+   docs/design/open-source-motion-picks.md 第 2 条：Aceternity apple-cards-carousel）。
+
+   分层（互不打架，避免"已旋转的卡再叠 perspective"的四角畸变）：
+     .tl3d-row     ← 每屏一格：提供 perspective + scroll-snap-align
+       .tl3d-frame ← 3D 层：JS 按离视口中心的距离写 rotateX / translateZ / scale / opacity
+         .tl3d-card← 卡面：纸面、描边、投影，不参与 3D（只做 hover/active 的阴影过渡）
+
+   硬约束（与任务书一致）：
+     · 动画只走 transform / opacity；本文件里没有任何对 top/left/width/height/filter 的过渡；
+     · 不写裸 hex：颜色一律 var(--m-*) / color-mix()；渐变只用 token 拼；
+     · prefers-reduced-motion：取消吸附与 3D，只保留一次淡入；
+     · html.low-end：深度由 JS 减半（k=0.5），并去掉标签上的模糊；
+     · 字号只用 11 / 13 / 15 / 16 / 18 / 24 / 32 档；圆角只用 10 / 12 / 20 / 24。
+   ========================================================================= */
+
+.tl3d-page {
+  /* 平板宽度（768–1023 也走移动分支）下不让卡片无限变宽 */
+  --tl3d-max: 560px;
+  --tl3d-gutter: 14px;
+  /* 轨道左侧留给「串联线 + 节点」的宽度 */
+  --tl3d-rail-x: 21px;
+  --tl3d-rail-gap: 44px;
+
+  position: relative;
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  /* 纵向吸附：默认关闭，等用户真正开始滚动才挂 .is-snapping（见 MobileTimeline3D 的说明）：
+     首帧就带 snap 时 Chrome 会把 scrollTop 从 0 补到最近吸附点，大标题会被顶掉半截。 */
+  scroll-snap-type: none;
+  background-color: var(--m-bg);
+  background-image: radial-gradient(120% 44% at 50% 0%, var(--m-accent-soft), transparent 72%);
+  background-repeat: no-repeat;
+  color: var(--m-text);
+  -webkit-tap-highlight-color: transparent;
+  scrollbar-width: none;
+}
+.tl3d-page::-webkit-scrollbar {
+  display: none;
+}
+/* 用户开始滚动后开启吸附：proximity 只在靠近吸附点时才吸，不会把自由滚动变成"一格格跳" */
+.tl3d-page.is-snapping {
+  scroll-snap-type: y proximity;
+}
+
+/* ── 年份跳转条 ─────────────────────────────────────────────────────────── */
+.tl3d-years {
+  display: flex;
+  gap: 8px;
+  max-width: var(--tl3d-max);
+  margin: 0 auto;
+  padding: 2px 18px 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tl3d-years::-webkit-scrollbar {
+  display: none;
+}
+.tl3d-year-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid var(--m-line);
+  background: var(--m-surface-solid);
+  color: var(--m-muted);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform var(--m-dur-press) var(--m-ease-out),
+    background-color var(--motion-base) ease,
+    border-color var(--motion-base) ease,
+    color var(--motion-base) ease;
+}
+.tl3d-year-chip span {
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--m-faint);
+  font-variant-numeric: tabular-nums;
+}
+.tl3d-year-chip:active {
+  transform: scale(0.96);
+}
+.tl3d-year-chip:focus-visible {
+  outline: 2px solid var(--m-accent);
+  outline-offset: 2px;
+}
+.tl3d-year-chip.is-active {
+  background: var(--m-cta-bg);
+  border-color: transparent;
+  color: var(--m-on-accent);
+}
+.tl3d-year-chip.is-active span {
+  color: var(--m-on-accent);
+  opacity: 0.72;
+}
+
+/* ── 轨道（滚动内容） ───────────────────────────────────────────────────── */
+.tl3d-track {
+  position: relative;
+  max-width: var(--tl3d-max);
+  margin: 0 auto;
+  padding-bottom: 4px;
+}
+
+/* 串联线：一条绝对定位的竖线，贯穿整条轨道（Web 的「丝线」→ 移动端的轨道线） */
+.tl3d-rail {
+  position: absolute;
+  left: var(--tl3d-rail-x);
+  top: 6px;
+  bottom: 6px;
+  width: 1px;
+  z-index: 0;
+  pointer-events: none;
+  background-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    var(--m-line-strong) 6%,
+    var(--m-line-strong) 94%,
+    transparent 100%
+  );
+  opacity: 0.85;
+}
+/* 已走过的一段：JS 只写 transform: scaleY(ratio)，origin 在顶部 → 从轨道顶"长"到当前卡 */
+.tl3d-rail-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  transform-origin: 50% 0;
+  transform: scaleY(0);
+  background-image: linear-gradient(180deg, var(--m-accent), var(--m-accent-strong));
+  opacity: 0.7;
+  transition: transform var(--motion-slow) var(--m-ease-out);
+}
+/* 滚动中不要过渡，否则线会「追不上」卡片 */
+.tl3d-track.is-scrolling .tl3d-rail-fill {
+  transition: none;
+}
+
+/* ── 年份分隔行：线上的「结」 ───────────────────────────────────────────── */
+.tl3d-yearRow {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 84px;
+  padding: 30px 18px 10px var(--tl3d-rail-gap);
+}
+.tl3d-year-bead {
+  position: absolute;
+  left: var(--tl3d-rail-x);
+  top: 50%;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 2px solid var(--m-accent);
+  background: var(--m-bg);
+  transform: translate(-50%, -50%);
+}
+.tl3d-year-label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-family: var(--art-serif);
+  font-size: 24px;
+  line-height: 1.15;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--m-text);
+  font-variant-numeric: tabular-nums;
+}
+.tl3d-year-label span {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--m-muted);
+}
+.tl3d-year-rule {
+  flex: 1;
+  height: 1px;
+  background-image: linear-gradient(90deg, var(--m-line), transparent);
+}
+
+/* ── 一行一张卡（scroll-snap 的吸附单元） ───────────────────────────────── */
+.tl3d-row {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  /* 408 是 320 宽小屏的下限；56dvh 让 390×844 上相邻卡片在上下边缘露出一点 */
+  min-height: max(408px, 56dvh);
+  padding: 16px var(--tl3d-gutter) 16px var(--tl3d-rail-gap);
+  scroll-snap-align: center;
+  /* 透视放在行上：变换子元素（.tl3d-frame）共用同一灭点，卡片不会各自畸变 */
+  perspective: 1100px;
+  perspective-origin: 50% 50%;
+}
+
+/* 节点：串联线上的圆点（Web 的黄铜针的移动端版本） */
+.tl3d-node {
+  position: absolute;
+  left: var(--tl3d-rail-x);
+  top: 50%;
+  z-index: 0;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid var(--m-line-strong);
+  background: var(--m-bg);
+  box-shadow: 0 0 0 3px var(--m-bg);
+  transform: translate(-50%, -50%);
+  transition:
+    transform var(--motion-base) var(--m-ease-out),
+    background-color var(--motion-base) ease,
+    border-color var(--motion-base) ease,
+    box-shadow var(--motion-base) ease;
+}
+/* 节点到卡片的短线（"线头"），延伸到卡片下面被遮住，形成挂住的关系 */
+.tl3d-node::after {
+  content: '';
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  width: 26px;
+  height: 1px;
+  background: var(--m-line-strong);
+  transform: translateY(-50%);
+  transition: background-color var(--motion-base) ease;
+}
+.tl3d-node.is-active {
+  background: var(--m-accent-strong);
+  border-color: var(--m-accent-strong);
+  box-shadow: 0 0 0 4px var(--m-accent-soft);
+  transform: translate(-50%, -50%) scale(1.18);
+}
+.tl3d-node.is-active::after {
+  background: var(--m-accent-strong);
+}
+
+/* 3D 层：唯一被 JS 写 style 的元素 */
+.tl3d-frame {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  transform-origin: 50% 50%;
+  backface-visibility: hidden;
+}
+/* will-change 只给「当前参与动画的卡」（JS 加 is-live），不允许常驻 ——
+   33 张卡常驻 will-change 会把合成层数量从个位数拉到几十。 */
+.tl3d-frame.is-live {
+  will-change: transform, opacity;
+}
+
+/* ── 纸片 ───────────────────────────────────────────────────────────────── */
+.tl3d-card {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 20px;
+  border: 1px solid var(--m-line);
+  background: var(--m-surface-solid);
+  box-shadow: var(--m-elev-1);
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    box-shadow var(--motion-base) ease,
+    border-color var(--motion-base) ease,
+    transform var(--m-dur-press) var(--m-ease-out);
+}
+/* 中心那张抬高一点：靠阴影与描边，不做位移（位移会破坏吸附对齐） */
+.tl3d-card.is-active {
+  border-color: var(--m-line-strong);
+  box-shadow: var(--m-elev-2);
+}
+.tl3d-card-link:active {
+  transform: scale(0.985);
+}
+.tl3d-card-link:focus-visible {
+  outline: 2px solid var(--m-accent);
+  outline-offset: 3px;
+}
+
+/* 封面（4:3） */
+.tl3d-poster {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: var(--m-surface-2);
+}
+.tl3d-cover {
+  transition: transform 0.9s var(--motion-ease-out);
+}
+.tl3d-poster::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 1px color-mix(in srgb, var(--m-text) 6%, transparent),
+    inset 0 -34px 44px -32px color-mix(in srgb, var(--m-text) 30%, transparent);
+}
+
+/* 无封面海报：4 档暖色（每 4 张循环；与 timeline-3d-data.ts 的 TIMELINE_ART_VARIANTS 对齐） */
+.tl3d-art {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background-color: var(--m-surface-2);
+  background-image:
+    radial-gradient(120% 92% at 16% 10%, var(--m-tone-accent-bg), transparent 62%),
+    radial-gradient(96% 76% at 88% 94%, var(--m-tone-sun-bg), transparent 72%);
+}
+.tl3d-poster[data-art='1'] .tl3d-art {
+  background-image:
+    radial-gradient(120% 92% at 16% 10%, var(--m-tone-sun-bg), transparent 62%),
+    radial-gradient(96% 76% at 88% 94%, var(--m-tone-blush-bg), transparent 72%);
+}
+.tl3d-poster[data-art='2'] .tl3d-art {
+  background-image:
+    radial-gradient(120% 92% at 16% 10%, var(--m-tone-blush-bg), transparent 62%),
+    radial-gradient(96% 76% at 88% 94%, var(--m-tone-clay-bg), transparent 72%);
+}
+.tl3d-poster[data-art='3'] .tl3d-art {
+  background-image:
+    radial-gradient(120% 92% at 16% 10%, var(--m-tone-clay-bg), transparent 62%),
+    radial-gradient(96% 76% at 88% 94%, var(--m-tone-accent-bg), transparent 72%);
+}
+/* 海报主体：日期（每张卡唯一）—— 没有封面时也能一眼看出"哪天" */
+.tl3d-art-date {
+  font-family: var(--art-serif);
+  font-size: 32px;
+  line-height: 1.1;
+  letter-spacing: 0.06em;
+  color: color-mix(in srgb, var(--m-text) 30%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+.tl3d-art-rule {
+  width: 36px;
+  height: 1px;
+  background: color-mix(in srgb, var(--m-text) 24%, transparent);
+}
+.tl3d-art-sub {
+  max-width: 76%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: 0.18em;
+  color: color-mix(in srgb, var(--m-text) 46%, transparent);
+}
+
+/* 类型徽标 / 序号：照片上的两枚小胶囊 */
+.tl3d-tag,
+.tl3d-serial {
+  position: absolute;
+  top: 10px;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 650;
+  color: var(--m-text);
+  background: color-mix(in srgb, var(--m-surface-solid) 84%, transparent);
+  border: 1px solid color-mix(in srgb, var(--m-surface-solid) 62%, transparent);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.tl3d-tag {
+  left: 10px;
+}
+.tl3d-serial {
+  right: 10px;
+  height: 22px;
+  padding: 0 8px;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+  color: var(--m-muted);
+}
+
+/* 卡面文字 */
+.tl3d-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 150px;
+  padding: 14px 16px 16px;
+}
+.tl3d-date {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--m-accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+.tl3d-date i {
+  display: inline-block;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: var(--m-line-strong);
+}
+.tl3d-date span + span {
+  color: var(--m-muted);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+.tl3d-title {
+  margin: 0;
+  font-family: var(--art-serif);
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--m-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tl3d-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--m-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.tl3d-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  margin: auto 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--m-line);
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--m-muted);
+}
+.tl3d-meta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.tl3d-meta-soft {
+  color: var(--m-faint);
+}
+.tl3d-meta-go {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: auto;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--m-accent-soft);
+  color: var(--m-accent-strong);
+}
+
+/* ── 尾部 ───────────────────────────────────────────────────────────────── */
+.tl3d-end {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  padding: 4px 0 calc(var(--m-tab-h) + max(28px, env(safe-area-inset-bottom)) + 16px);
+}
+.tl3d-end-line {
+  width: 1px;
+  height: 64px;
+  background-image: linear-gradient(180deg, var(--m-line-strong), transparent);
+}
+.tl3d-end-text {
+  font-family: var(--art-serif);
+  font-size: 13px;
+  letter-spacing: 0.3em;
+  color: var(--m-muted);
+}
+
+/* ── 空态 ───────────────────────────────────────────────────────────────── */
+.tl3d-empty {
+  max-width: 420px;
+  margin: 36px 18px calc(var(--m-tab-h) + max(28px, env(safe-area-inset-bottom)) + 40px);
+  padding: 36px 24px 32px;
+  text-align: center;
+  border-radius: 24px;
+  border: 1px solid var(--m-line);
+  background: var(--m-surface-solid);
+  box-shadow: var(--m-elev-1);
+}
+.tl3d-empty-glyph {
+  display: inline-grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  background: var(--m-accent-soft);
+}
+.tl3d-empty-title {
+  margin: 16px 0 0;
+  font-family: var(--art-serif);
+  font-size: 18px;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--m-text);
+}
+.tl3d-empty-text {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--m-muted);
+}
+.tl3d-empty-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 18px;
+  padding: 0 20px;
+  border-radius: 999px;
+  background: var(--m-cta-bg);
+  color: var(--m-on-accent);
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.tl3d-empty-cta:active {
+  transform: scale(0.97);
+}
+
+/* ── 骨架（loading 允许无限脉冲） ───────────────────────────────────────── */
+.tl3d-sk-poster {
+  background-color: var(--m-surface-2);
+  background-image: linear-gradient(120deg, var(--m-surface-2), var(--m-surface-solid), var(--m-surface-2));
+}
+.tl3d-sk-line {
+  display: block;
+  height: 12px;
+  border-radius: 999px;
+  background: var(--m-surface-2);
+}
+.tl3d-sk-line-date {
+  width: 36%;
+  height: 10px;
+}
+.tl3d-sk-line-title {
+  width: 78%;
+  height: 18px;
+  margin-top: 4px;
+}
+.tl3d-sk-line-desc {
+  width: 56%;
+  margin-top: 2px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .tl3d-sk-poster,
+  .tl3d-sk-line {
+    animation: tl3d-pulse 1.8s var(--motion-ease-out) infinite;
+  }
+}
+@keyframes tl3d-pulse {
+  0%,
+  100% {
+    opacity: 0.72;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+/* 刷新图标（旋转 = loading 状态，允许无限） */
+.tl3d-spin {
+  animation: tl3d-spin 0.9s linear infinite;
+}
+@keyframes tl3d-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── 小屏（320 / 360）收紧：栏距、字号、节点位置一起收 ──────────────────── */
+@media (max-width: 359px) {
+  .tl3d-page {
+    --tl3d-gutter: 10px;
+    --tl3d-rail-x: 17px;
+    --tl3d-rail-gap: 38px;
+  }
+  .tl3d-row {
+    min-height: max(392px, 54dvh);
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .tl3d-title {
+    font-size: 16px;
+  }
+  .tl3d-body {
+    min-height: 142px;
+    padding: 12px 14px 14px;
+  }
+}
+
+/* ── 低端机（html.low-end）：去装饰性模糊（深度减半由 JS 写 k=0.5） ─────── */
+html.low-end .tl3d-tag,
+html.low-end .tl3d-serial {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--m-surface-solid);
+}
+html.low-end .tl3d-card {
+  box-shadow: var(--m-elev-1);
+}
+
+/* 用户偏好减少透明度时同样退化为实色 */
+@media (prefers-reduced-transparency: reduce) {
+  .tl3d-tag,
+  .tl3d-serial {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: var(--m-surface-solid);
+  }
+}
+
+/* ── prefers-reduced-motion：全静态（不缩放不旋转，只留一次淡入） ───────── */
+@media (prefers-reduced-motion: reduce) {
+  /* 吸附本身是"跳"的动效，reduce 下改回自由滚动 */
+  .tl3d-page,
+  .tl3d-page.is-snapping {
+    scroll-snap-type: none;
+  }
+  .tl3d-frame {
+    transform: none !important;
+    opacity: 1 !important;
+  }
+  .tl3d-node,
+  .tl3d-card,
+  .tl3d-year-chip,
+  .tl3d-rail-fill {
+    transition: none;
+  }
+  /* 只让前 6 张卡淡入（同屏动画对象 ≤ 6 的约定），其余直接呈现 */
+  .tl3d-row:nth-of-type(-n + 6) .tl3d-card {
+    animation: tl3d-fade-in 260ms ease both;
+  }
+  .tl3d-empty-cta:active {
+    transform: none;
+  }
+}
+@keyframes tl3d-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

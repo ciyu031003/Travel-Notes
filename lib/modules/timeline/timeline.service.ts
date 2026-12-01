@@ -159,7 +159,15 @@ export async function getTimeline(userId?: number | null): Promise<TimelineYear[
 
   const grouped = new Map<number, TimelineEntry[]>()
 
+  /**
+   * 去重：TimelineItem 与 Memory 是两套来源，同一条回忆可能同时出现在两边（实测 memory #1/#2 各出现两次），
+   * 桌面端 React 会报 duplicate key、移动端也会看到重复卡。按「类型 + 业务 id」去重，保留先到的那条（TimelineItem 优先）。
+   */
+  const seenEntries = new Set<string>()
   const push = (date: Date, entry: TimelineEntry) => {
+    const dedupeKey = entry.type + ':' + entry.id
+    if (seenEntries.has(dedupeKey)) return
+    seenEntries.add(dedupeKey)
     const year = date.getFullYear()
     if (!grouped.has(year)) grouped.set(year, [])
     grouped.get(year)!.push(entry)
