@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '重要修复：空间→计划二次进入失败、相册密码锁打不开；计划补全预算/交通/票务；碎碎念绑空间+点赞留言；旅行圈筛选与旅程海报重做；数据看板焕新；首页入口合一、我的页精简',
+    changelog: process.env.APP_CHANGELOG || '体验优化：看板聚合下沉（首屏请求 22→3）、计划拖拽排序/左右滑切天/快速添加/预算执行对比、旅程显示天数、相册口令本地日期、新页面无障碍与暗色修复',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
