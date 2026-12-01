@@ -6,9 +6,7 @@ import { useRouter } from 'next/navigation'
 import { AnimatePresence, MotionConfig, motion, useReducedMotion, useScroll, useTransform } from 'motion/react'
 import { cn } from '@/lib/utils'
 import {
-  Images,
   Sparkles,
-  MapPin,
   Users,
   UserPlus,
   Settings2,
@@ -24,7 +22,6 @@ import { Field, FieldTextarea, FieldSelect } from '@/components/mobile/Field'
 import { toast } from '@/lib/mobile/toast-store'
 import { hapticLight } from '@/lib/mobile/haptics'
 import { apiUrl } from '@/lib/api-base'
-import { travelDetailHref } from '@/lib/routes'
 import {
   SPACE_TYPES,
   spaceThemeOf,
@@ -32,16 +29,22 @@ import {
   spaceTypeLabelOf,
   spaceRoleLabelOf,
 } from '@/lib/mobile/space-system'
-import { travelTypeIconOf, travelTypeLabelOf } from '@/lib/mobile/icon-system'
 import { SpaceAvatar, SpaceAvatarStack } from './SpaceAvatarStack'
 import { SpaceActivityFeed } from './SpaceActivityFeed'
 import { SpaceInvitePanel } from './SpaceInvitePanel'
 import { SpaceMemberList } from './SpaceMemberList'
 import { SpaceSection, SpaceSectionLink, SpaceEmpty } from './SpaceSection'
 import { SpacePlanSection } from './plans/SpacePlanSection'
-import { SpaceStatStrip } from './SpaceStatStrip'
+import { useSpacePlans } from './plans/use-space-plans'
+import { SpaceBentoOverview } from './SpaceBentoOverview'
+import { SpaceTravelStrip } from './SpaceTravelStrip'
+import { SpaceAlbumBento } from './SpaceAlbumBento'
 import { SpaceSheetGroup, SpaceSheetGroups } from './SpaceSheetGroup'
-import { SPACE_DUR, SPACE_EASE_OUT, SPACE_RISE } from './space-motion'
+// M3 详情页视觉层（Bento / 海报条 / 相册网格 / 计划卡外壳）。
+// 从组件里 import，而不是只挂在路由 layout 上：/space/detail?slug=（移动端壳）
+// 与 /space/[slug] 是两个入口，这样两边一定拿得到同一份样式。
+import '@/app/space/space-detail.css'
+import { SPACE_DUR, SPACE_EASE_OUT } from './space-motion'
 import type { SpaceOverview } from '@/lib/modules/space/space-overview.types'
 
 export type SpaceDetailData = SpaceOverview
@@ -196,12 +199,10 @@ export default function SpaceDetail({
     }
   }
 
-  const statItems = [
-    { label: '旅行', value: stats.travelCount, icon: MapPin },
-    { label: '相册', value: stats.albumCount, icon: Images },
-    { label: '回忆', value: stats.memoryCount, icon: Sparkles },
-    { label: '成员', value: space.memberCount, icon: Users },
-  ]
+  // M3：Bento 总览要显示"计划数 / 主计划 N 天 · 已填 x/y 项 / 进度"，
+  // 与下方「旅行计划」区块共享同一次请求（useSpacePlans 的模块级快照 + in-flight 去重）。
+  // 这里只读，不负责刷新；创建/删除计划后由计划区块 reload 并通过订阅同步回 Bento。
+  const { plans, loading: plansLoading } = useSpacePlans(space.id)
 
   // ── 滚动折叠栏（iOS Large Title 心智，配色走空间 token）────────────
   // hero 滚出视口顶部时浮出：返回 + 空间名 + 设置；IO 哨兵，零 scroll 监听。
@@ -384,111 +385,58 @@ export default function SpaceDetail({
           </motion.header>
 
           <div className="px-5 md:px-8">
-            {/* ── ② 统计条：全页唯一抬升的那层纸 ──
-                进场比 Hero 晚 80ms：Hero 先"落定"，统计条再浮上来，形成一次呼吸。
-                数字本身由 SpaceStatStrip 里的 CountUp 从 0 滚到终值。 */}
-            <motion.div
-              className="relative z-10 -mt-5"
-              initial={{ opacity: 0, y: reduceMotion ? 0 : SPACE_RISE }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: SPACE_DUR.slow, ease: SPACE_EASE_OUT, delay: 0.08 }}
-            >
-              <SpaceStatStrip items={statItems} />
-            </motion.div>
+            {/* ── ② Bento 总览：记录（大格）/ 计划（中格）/ 相册（小格） ──
+                压在 Hero 圆角下沿（.space-bento 自带 -20px），沿用旧统计条
+                「全页唯一抬升的一层纸」的角色，但把"有多少"换成"到哪一步了"。
+                三格由 RevealOnScroll 以 60ms 错峰进入；数字走 CountUp（SSR 首帧即终值，
+                不闪 0）；桌面指针在格子上轻微倾斜 + 光斑跟随，触屏/低端机自动降级。 */}
+            <SpaceBentoOverview
+              spaceSlug={space.slug}
+              stats={stats}
+              travels={data.travels}
+              albums={data.albums}
+              plans={plans}
+              plansLoading={plansLoading}
+            />
 
-            {/* ── ③ 一起记录的旅行：横向封面卡（无封面字段时用主题渐变做「票根」） ── */}
+            {/* ── ③ 旅行记录：4:5 海报横滑条（≥3 条才横滑，<3 排两列） ── */}
             <SpaceSection
-              title="一起记录的旅行"
-              action={data.travels.length > 0 ? <SpaceSectionLink href="/travel">全部</SpaceSectionLink> : undefined}
+              eyebrow="TRAVEL LOG · 一起去过"
+              title="旅行记录"
+              meta={stats.travelCount > 0 ? `${stats.travelCount} 段` : undefined}
+              action={data.travels.length > 0 ? <SpaceSectionLink href="/travel">查看全部</SpaceSectionLink> : undefined}
             >
-              {data.travels.length === 0 ? (
-                <SpaceEmpty
-                  icon={MapPin}
-                  text="还没有一起的旅行"
-                  cta={canEdit ? { href: '/travel/new', label: '记录一次' } : undefined}
-                />
-              ) : (
-                <div className="-mx-5 flex snap-x snap-mandatory items-stretch gap-2.5 overflow-x-auto px-5 pb-1 [scrollbar-width:none] [-webkit-overflow-scrolling:touch] [&::-webkit-scrollbar]:hidden md:-mx-8 md:px-8">
-                  {data.travels.map((t) => (
-                    <Link
-                      key={t.id}
-                      href={travelDetailHref(t.slug)}
-                      className="m-card-pressable space-hero relative flex h-[142px] w-[158px] flex-none snap-start flex-col justify-between overflow-hidden rounded-2xl p-3 ring-1 ring-[var(--ui-space-hairline)]"
-                    >
-                      <span className="inline-flex w-fit max-w-full items-center gap-1 truncate rounded-full bg-[var(--ui-social-surface)]/55 px-2 py-0.5 text-[11px] font-medium text-[var(--ui-space-accent-text)] backdrop-blur">
-                        <Icon icon={travelTypeIconOf(t.travelType)} size="sm" />
-                        <span className="truncate">{travelTypeLabelOf(t.travelType)}</span>
-                      </span>
-                      <span className="block">
-                        <span className="line-clamp-2 block text-[15px] font-semibold leading-5 text-[var(--ui-space-accent-text)]">
-                          {t.title}
-                        </span>
-                        <span className="mt-1 block truncate text-[11px] leading-4 text-[var(--ui-space-accent-text)] opacity-75">
-                          {t.startDate ? fmtDate(t.startDate) : '日期待定'}
-                          {t.status === 'PLANNED' ? ' · 计划中' : ''}
-                          {t.visibility === 'PRIVATE' ? ' · 仅自己' : ''}
-                        </span>
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              )}
+              <SpaceTravelStrip travels={data.travels} canEdit={canEdit} />
             </SpaceSection>
 
-            {/* ── ④ 一起经营的相册：封面网格 ── */}
+            {/* ── ④ 旅行计划：多人一起规划下一次出发（发起 / 清单 / 一键转旅行记录）
+                位置与顶部 Bento 的顺序一致（记录 → 计划 → 相册）：计划是"下一次要发生的事"，
+                紧挨着记录，读者扫下来是"去过 → 要去 → 攒下的"。卡片与 Bento 共用同一次
+                计划请求（见 useSpacePlans），不会多打一个接口。 */}
+            <SpacePlanSection
+              spaceId={space.id}
+              spaceSlug={space.slug}
+              canEdit={canEdit}
+              members={data.members}
+              limit={3}
+            />
+
+            {/* ── ⑤ 相册：三列 Bento 网格（首图大格）+ 总照片数 ── */}
             <SpaceSection
-              title="一起经营的相册"
-              action={data.albums.length > 0 ? <SpaceSectionLink href="/album">全部</SpaceSectionLink> : undefined}
+              eyebrow="ALBUM · 一起攒下的"
+              title="相册"
+              meta={data.albums.length > 0 ? `${stats.albumCount} 本 · ${stats.mediaCount} 张` : undefined}
+              action={data.albums.length > 0 ? <SpaceSectionLink href="/album">查看全部</SpaceSectionLink> : undefined}
             >
-              {data.albums.length === 0 ? (
-                <SpaceEmpty
-                  icon={Images}
-                  text="还没有共享相册"
-                  cta={{ href: '/album', label: '去相册看看' }}
-                />
-              ) : (
-                <div className="grid grid-cols-3 gap-2">
-                  {data.albums.slice(0, 6).map((a) => (
-                    <Link
-                      key={a.id}
-                      href="/album"
-                      className="m-card-pressable space-press-tile block overflow-hidden rounded-2xl bg-[var(--ui-social-surface)] ring-1 ring-[var(--ui-social-line)]"
-                    >
-                      {/* 占位图标常驻在最底层：封面缺失、加载失败、懒加载未完成时都不会留下一块空洞 */}
-                      <span className="relative block aspect-square w-full overflow-hidden bg-[var(--ui-space-accent-soft)]">
-                        <span className="absolute inset-0 flex items-center justify-center text-[var(--ui-space-accent-strong)] opacity-50">
-                          <Icon icon={Images} size="md" />
-                        </span>
-                        {a.coverUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={a.coverUrl}
-                            alt={a.title}
-                            loading="lazy"
-                            className="absolute inset-0 h-full w-full object-cover"
-                            onError={(e) => {
-                              // 封面 404 / 解码失败：藏掉 img，露出底下的图标占位
-                              e.currentTarget.style.display = 'none'
-                            }}
-                          />
-                        ) : null}
-                      </span>
-                      <span className="flex items-baseline justify-between gap-1 px-2 py-1.5">
-                        <span className="truncate text-[11px] font-medium text-[var(--ui-social-text)]">
-                          {a.title}
-                        </span>
-                        <span className="flex-none text-[11px] tabular-nums text-[var(--ui-social-faint)]">
-                          {a.mediaCount}
-                        </span>
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-              )}
+              <SpaceAlbumBento albums={data.albums} mediaCount={stats.mediaCount} />
             </SpaceSection>
 
-            {/* ── ⑤ 最近的共同回忆：发丝线时间线（只留文字 + 谁/哪天） ── */}
-            <SpaceSection title="最近的共同回忆">
+            {/* ── ⑥ 最近的共同回忆：发丝线时间线（只留文字 + 谁/哪天） ── */}
+            <SpaceSection
+              eyebrow="MOMENTS · 共同回忆"
+              title="最近的共同回忆"
+              meta={stats.memoryCount > 0 ? `${stats.memoryCount} 条` : undefined}
+            >
               {data.memories.length === 0 ? (
                 <SpaceEmpty
                   icon={Sparkles}
@@ -522,8 +470,9 @@ export default function SpaceDetail({
               )}
             </SpaceSection>
 
-            {/* ── ⑥ 成员：头像砖，点开成员面板（角色调整/移除在面板里） ── */}
+            {/* ── ⑦ 成员：头像砖，点开成员面板（角色调整/移除在面板里） ── */}
             <SpaceSection
+              eyebrow="MEMBERS · 一起的人"
               title="成员"
               meta={data.members.length > 0 ? `${space.memberCount} 位` : undefined}
               action={
@@ -573,8 +522,8 @@ export default function SpaceDetail({
               )}
             </SpaceSection>
 
-            {/* ── ⑦ 空间动态：AuditLog 精简流（谁在这儿动过什么） ── */}
-            <SpaceSection title="空间动态">
+            {/* ── ⑧ 空间动态：AuditLog 精简流（谁在这儿动过什么） ── */}
+            <SpaceSection eyebrow="ACTIVITY · 这里的动静" title="空间动态">
               {data.activity.length === 0 ? (
                 <SpaceEmpty icon={Sparkles} text="还没有动态" />
               ) : (
@@ -583,9 +532,6 @@ export default function SpaceDetail({
                 </div>
               )}
             </SpaceSection>
-
-            {/* ── ⑤ 旅行计划：多人一起规划下一次出发（发起 / 清单 / 一键转旅行记录） ── */}
-            <SpacePlanSection spaceId={space.id} spaceSlug={space.slug} canEdit={canEdit} />
 
             {space.myRole !== 'OWNER' && (
               <button

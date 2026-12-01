@@ -1,0 +1,553 @@
+/* ==========================================================================
+   我的空间 · 详情页（M3 · Bento 总览 / 记录 / 计划 / 相册，2026-12-02）
+   --------------------------------------------------------------------------
+   职责：M3 新增的信息架构与视觉层，独立于 app/space/space.css（那个文件管
+   「空间类型封面 / 卡片 / 计划进度条」等跨页共用件，不要在这里重复定义）。
+
+   纪律（与 space.css 一致）：
+   · 颜色只消费 --ui-* 语义令牌（空间主题走 --ui-space-*，中性层走 --ui-social-*），
+     不写裸 hex / rgba —— 亮暗两套由 tokens.css 的 html.dark 自动翻转；
+   · 时长/缓动只取 --motion-fast/base/slow + --motion-ease-*；
+   · 运动只动 transform / opacity（进度条走 scaleX，不碰 width）；
+   · 新增的每个带动画/过渡的类都登记到文末的 reduce 清单 + html.low-end 清单。
+
+   版式节奏（390 优先）：
+     眉标 11px → 标题 16px → 内容；区块之间 32px（由 SpaceSection 的 mt-8 给）
+   ========================================================================== */
+
+/* ── 1. 区块头（眉标 + 标题 + 查看全部） ─────────────────────────────────── */
+.space-section-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding-inline: 2px;
+}
+
+/* 眉标：11px + 字距，用主题色弱化表达"这是栏目名"，不抢标题。
+   中文不做负字距，正字距也不超过 .1em（再多就散）。 */
+.space-section-eyebrow {
+  margin: 0 0 1px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ui-space-accent-strong);
+  opacity: 0.72;
+}
+
+/* 空态：虚线描边 + 一行文案 + 右侧出口（与 space.css 的旧空态同款克制） */
+.space-empty {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 20px;
+  border: 1px dashed var(--ui-social-line);
+  padding: 16px 14px;
+}
+
+/* ── 2. Bento 总览 ─────────────────────────────────────────────────────────
+   5 列栅格：记录整行（大格）→ 计划 3/5（中格）+ 相册 2/5（小格）。
+   负 margin 让整块压在 Hero 圆角下沿，和旧的统计条是同一个"抬起来的一层纸"。 */
+.space-bento {
+  position: relative;
+  z-index: 10;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: -20px;
+}
+
+.space-bento-cell {
+  display: flex;
+  min-width: 0;
+}
+.space-bento-cell--record {
+  grid-column: span 5;
+  min-height: 148px;
+}
+.space-bento-cell--plan {
+  grid-column: span 3;
+  min-height: 124px;
+}
+.space-bento-cell--album {
+  grid-column: span 2;
+  min-height: 124px;
+}
+
+/* 三层填充：RevealOnScroll(.mb-reveal) → TiltCard(.mb-tilt) → SpotlightCard(.mb-spot) → 链接 */
+.space-bento-tilt,
+.space-bento-spot {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 卡面本体：底色/圆角/描边/投影全在 .mb-spot 上 —— SpotlightCard 的光斑是
+   ::before(z-index:-1)，必须画在"卡片背景之上、内容之下"，背景若放在内层 <a>
+   上就会把光斑盖住。 */
+.space-bento-spot {
+  border-radius: 20px;
+  background: var(--ui-social-surface);
+  box-shadow:
+    var(--ui-mobile-elev-1),
+    inset 0 0 0 1px var(--ui-space-hairline);
+}
+
+.space-bento-tile {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  padding: 12px 14px;
+  border-radius: 20px;
+  color: var(--ui-social-text);
+}
+.space-bento-tile:focus-visible {
+  outline: 2px solid var(--ui-space-accent-strong);
+  outline-offset: 2px;
+}
+
+.space-bento-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.space-bento-eyebrow {
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--ui-social-muted);
+}
+.space-bento-go {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ui-space-accent-strong);
+  opacity: 0.8;
+}
+
+.space-bento-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-width: 0;
+}
+
+.space-bento-num {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: 32px;
+  line-height: 36px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ui-space-accent-strong);
+}
+.space-bento-num em {
+  font-style: normal;
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 600;
+  opacity: 0.72;
+}
+.space-bento-num--sm {
+  font-size: 24px;
+  line-height: 28px;
+}
+.space-bento-dash {
+  color: var(--ui-social-faint);
+}
+
+.space-bento-sub {
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ui-social-faint);
+}
+
+/* 最近三张"封面"：空间类型渐变做成的小票根（接口没有旅行封面字段，见组件注释）。
+   三张高低/角度错开，像被手捏着的一叠 —— 但只用静态 transform，不参与动画。 */
+.space-bento-covers {
+  display: flex;
+  flex: none;
+  align-items: flex-end;
+  padding-inline-end: 2px;
+}
+.space-bento-cover {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 44px;
+  border-radius: 10px;
+  color: var(--ui-space-accent-text);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-space-accent-text) 14%, transparent);
+}
+.space-bento-cover + .space-bento-cover {
+  margin-inline-start: -8px;
+}
+.space-bento-cover[data-pos='0'] {
+  transform: rotate(-5deg) translateY(2px);
+}
+.space-bento-cover[data-pos='1'] {
+  height: 52px;
+  transform: rotate(1deg);
+}
+.space-bento-cover[data-pos='2'] {
+  transform: rotate(6deg) translateY(3px);
+}
+.space-bento-cover--empty {
+  color: var(--ui-space-accent-strong);
+  background: var(--ui-space-accent-soft);
+}
+
+/* 计划进度：scaleX 表达（宽度只写 100%，由 transform 收放） */
+.space-bento-bar {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--ui-social-surface2);
+}
+.space-bento-bar-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--ui-space-accent-strong);
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform var(--motion-slow) var(--motion-ease-out);
+}
+
+/* 相册小格的封面缩略（有封面就显示真图，没有就一个图标底） */
+.space-bento-album-thumb {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--ui-space-accent-soft);
+  color: var(--ui-space-accent-strong);
+}
+.space-bento-album-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 骨架：与真实 Bento 同一负 offset，加载态与内容态不会上下跳一次 */
+.space-bento-skeleton {
+  margin-top: -20px;
+}
+
+/* ── 3. 旅行记录 · 4:5 海报横滑条 ────────────────────────────────────────── */
+.space-strip {
+  display: flex;
+  gap: 10px;
+}
+.space-strip.is-scroll {
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scroll-snap-type: x mandatory;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+.space-strip.is-scroll::-webkit-scrollbar {
+  display: none;
+}
+/* <3 条时排成两列静态网格：两张卡不值得横滑 */
+.space-strip.is-static {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.space-poster {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 148px;
+  flex: none;
+}
+.space-strip.is-static .space-poster {
+  width: auto;
+}
+
+.space-poster-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 20px;
+  box-shadow:
+    var(--ui-mobile-elev-1),
+    inset 0 0 0 1px color-mix(in srgb, var(--ui-space-accent-text) 10%, transparent);
+}
+/* 底部压一层主题色遮罩：标题压在海报里也要保证对比度（亮暗都成立） */
+.space-poster-frame::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 62%;
+  pointer-events: none;
+  background-image: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--ui-space-hero-b) 78%, transparent) 0%,
+    color-mix(in srgb, var(--ui-space-hero-b) 26%, transparent) 55%,
+    transparent 100%
+  );
+}
+
+/* 年份大字：海报的"版面锚点"，低对比度（不抢标题）。
+   用 accent-strong 而不是 accent-text：后者在暗色模式是近白，压成大字会抢视线；
+   accent-strong 两套模式都是"主题色的强调档"，压到 22% 后亮暗都可读且都低调。 */
+.space-poster-year {
+  position: absolute;
+  top: 6px;
+  left: 12px;
+  font-size: 32px;
+  line-height: 34px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ui-space-accent-strong);
+  opacity: 0.28;
+  font-variant-numeric: tabular-nums;
+}
+
+.space-poster-chip {
+  position: absolute;
+  top: 12px;
+  right: 10px;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: calc(100% - 74px);
+  overflow: hidden;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+  /* 强调底 + 强调字：亮暗两套都由 tokens.css 给出，盖在渐变上也不会糊 */
+  color: var(--ui-space-accent-strong);
+  background: var(--ui-space-accent-soft);
+}
+
+/* 海报中段的装饰字形：放大到"版面元素"的尺寸，压到 14% 当水印 */
+.space-poster-glyph {
+  position: absolute;
+  right: 8px;
+  top: 46%;
+  display: flex;
+  color: var(--ui-space-accent-text);
+  opacity: 0.12;
+  transform: scale(2.6);
+  transform-origin: right center;
+}
+
+.space-poster-title {
+  position: absolute;
+  inset: auto 10px 10px;
+  z-index: 1;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 15px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--ui-space-accent-text);
+}
+
+.space-poster-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-inline: 2px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ui-social-muted);
+  font-variant-numeric: tabular-nums;
+}
+.space-poster-tag {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--ui-space-accent-strong);
+  background: var(--ui-space-accent-soft);
+}
+
+/* ── 4. 相册 · 三列 Bento 网格 ──────────────────────────────────────────── */
+.space-album-bento {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 82px;
+  gap: 8px;
+}
+
+.space-album-tile {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--ui-space-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ui-social-line);
+}
+.space-album-tile.is-lead {
+  grid-column: span 2;
+  grid-row: span 2;
+  border-radius: 20px;
+}
+/* 只有 1 本：大格铺满整行；只 2 本：右侧那本纵向拉满 —— 三种数量都不留空洞 */
+.space-album-bento[data-count='1'] .space-album-tile.is-lead {
+  grid-column: span 3;
+}
+.space-album-bento[data-count='2'] .space-album-tile:not(.is-lead) {
+  grid-row: span 2;
+}
+.space-album-tile:focus-visible {
+  outline: 2px solid var(--ui-space-accent-strong);
+  outline-offset: 2px;
+}
+
+.space-album-frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.space-album-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ui-space-accent-strong);
+  opacity: 0.45;
+}
+.space-album-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.space-album-count {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 600;
+  /* 照片亮度不可控，角标必须自带底色：走主题的"强调软底 + 强调字"，
+     亮暗两种模式都保证可读（不用 60% 透明表面色去赌照片明度） */
+  color: var(--ui-space-accent-strong);
+  background: var(--ui-space-accent-soft);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ui-space-hairline) 55%, transparent);
+}
+.space-album-caption {
+  position: absolute;
+  inset: auto 0 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 10px;
+  color: var(--ui-space-accent-text);
+  background-image: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--ui-space-hero-b) 94%, transparent) 0%,
+    color-mix(in srgb, var(--ui-space-hero-b) 58%, transparent) 56%,
+    transparent 100%
+  );
+}
+.space-album-caption-meta {
+  font-size: 11px;
+  line-height: 14px;
+  opacity: 0.78;
+}
+
+/* ── 5. 计划卡（M3 新壳：卡片底色/描边/内距在这里，内容排版在组件里） ────── */
+.space-plan-card {
+  display: block;
+  border-radius: 20px;
+  padding: 14px;
+  background: var(--ui-social-surface);
+  box-shadow:
+    var(--ui-mobile-elev-1),
+    inset 0 0 0 1px var(--ui-space-hairline);
+}
+
+/* ── 6. 降级：prefers-reduced-motion ─────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .space-bento-bar-fill,
+  .space-plan-card {
+    transition: none !important;
+  }
+}
+
+/* ── 7. 降级：html.low-end（低端机） ─────────────────────────────────────── */
+html.low-end .space-bento-spot {
+  /* 低端机去掉抬升投影，只留一圈发丝描边（与 space.css 的降级口径一致） */
+  box-shadow: inset 0 0 0 1px var(--ui-space-hairline);
+}
+html.low-end .space-bento-bar-fill,
+html.low-end .space-plan-card {
+  transition: none;
+}
+
+/* ── 8. 窄屏（≤360）：Bento 数字降一档，避免"3 位数 + 张"挤成两行 ─────────── */
+@media (max-width: 360px) {
+  .space-bento-num {
+    font-size: 24px;
+    line-height: 28px;
+  }
+  .space-bento-num--sm {
+    font-size: 24px;
+    line-height: 28px;
+  }
+  .space-bento-cell--record {
+    min-height: 140px;
+  }
+  .space-poster {
+    width: 136px;
+  }
+}
+/* 旅行海报：有真实封面时铺满整块，文字层靠已有遮罩保证对比度 */
+.space-poster-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  transform: scale(1.01);
+}
+.space-poster .space-poster-year,
+.space-poster .space-poster-chip,
+.space-poster .space-poster-glyph,
+.space-poster .space-poster-title {
+  position: relative;
+  z-index: 1;
+}

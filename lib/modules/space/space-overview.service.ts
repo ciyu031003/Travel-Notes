@@ -8,8 +8,10 @@
  * 两边若各写一份装配逻辑，迟早出现「网页有、App 没有」的字段漂移。
  * 因此装配只此一处，路由只负责把结果转成 HTTP 响应。
  */
+import { prisma } from '@/lib/db'
 import { spaceService } from './space.service'
 import { SpaceAccessError } from './permissions'
+import { storageKeyToUrl } from '../../media-url'
 import { travelService as spaceTravelService } from '../travel/space-travel.service'
 import { listAlbumsForSpace } from '../album/album.service'
 import { memoryService } from '../memory/memory.service'
@@ -46,6 +48,19 @@ export async function getSpaceOverview(
   ])
 
   // 「正在规划」= PLANNED 且出发日期在未来；没写日期的计划也归入（用户可能还没定日子）
+  // 空间详情「旅行记录」海报需要封面：Travel 只存 coverMediaId，这里一次性批量换 URL
+  const coverIds = travels.map((t) => t.coverMediaId).filter((id): id is number => typeof id === 'number')
+  const coverById = new Map<number, string>()
+  if (coverIds.length > 0) {
+    const medias = await prisma.media
+      .findMany({ where: { id: { in: coverIds } }, select: { id: true, storageKey: true } })
+      .catch(() => [])
+    for (const media of medias) {
+      const url = storageKeyToUrl(media.storageKey)
+      if (url) coverById.set(media.id, url)
+    }
+  }
+
   const now = Date.now()
   const upcoming = travels
     .filter((t) => {
@@ -87,6 +102,15 @@ export async function getSpaceOverview(
       slug: t.slug,
       status: String(t.status),
       startDate: t.startDate,
+      endDate: t.endDate,
+      // 天数含首尾；缺开始/结束都返回 null，由前端决定是否展示
+      dayCount:
+        t.startDate && t.endDate
+          ? Math.max(1, Math.round((new Date(t.endDate).getTime() - new Date(t.startDate).getTime()) / 86400000) + 1)
+          : t.startDate
+            ? 1
+            : null,
+      coverUrl: (t.coverMediaId != null ? coverById.get(t.coverMediaId) ?? null : null),
       travelType: String(t.travelType),
       visibility: String(t.visibility),
     })),

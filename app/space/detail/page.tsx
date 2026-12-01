@@ -4,6 +4,10 @@ import { useEffect, useState } from 'react'
 import SpaceDetailClient from '@/components/space/SpaceDetailClient'
 import { LargeTitle } from '@/components/mobile/LargeTitle'
 import { LoaderBlock } from '@/components/mobile/Loader'
+// 空间模块视觉层：Web 走 /space/[slug] 时由它的 layout 引入；移动端壳走本页
+// （/space/detail?slug=），没有那层 layout —— 不补这一行，Bento 的 .space-cover
+// 与 hero 的类型渐变在壳里都会丢（详情页的样式层在 SpaceDetail 里另行 import）。
+import '../space.css'
 
 /**
  * 空间详情的**查询参数**入口（`/space/detail?slug=...`）—— 移动端本地壳专用。

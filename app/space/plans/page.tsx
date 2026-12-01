@@ -208,7 +208,14 @@ export default function SpacePlansPage() {
             />
           </div>
           <div className="m-gutter mt-4">
-            <SpacePlanSection spaceId={space.id} spaceSlug={space.slug} canEdit={canEdit} />
+            {/* headless：本页已有 LargeTitle「旅行计划」，区块不再重复一遍标题（M3） */}
+            <SpacePlanSection
+              spaceId={space.id}
+              spaceSlug={space.slug}
+              canEdit={canEdit}
+              members={space.members}
+              headless
+            />
           </div>
         </div>
       )}

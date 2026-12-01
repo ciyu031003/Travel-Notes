@@ -23,6 +23,11 @@ export interface SpaceOverviewTravel {
   slug: string
   status: string
   startDate: string | null
+  /** 结束日期与天数（含首尾）；缺日期时为 null，前端据此决定是否展示 */
+  endDate: string | null
+  dayCount: number | null
+  /** 旅行封面（Travel.coverMediaId → Media.storageKey → URL）；无封面为 null，前端回退渐变海报 */
+  coverUrl: string | null
   travelType: string
   visibility: string
 }

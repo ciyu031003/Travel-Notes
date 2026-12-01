@@ -175,20 +175,36 @@ function SpaceDetailSkeleton() {
         </div>
 
         <div className="px-5 md:px-8">
-          <div className="m-skeleton relative z-10 -mt-5 h-[72px] rounded-[var(--m-radius-card)]" />
+          {/* Bento 总览骨架：与真实结构同尺寸（记录整行 148 + 计划/相册 124），
+              这样数据回来时不会整块跳高一次（M3 的 Bento 与旧统计条不是同一个高度）。 */}
+          <div className="space-bento-skeleton relative z-10">
+            <span className="m-skeleton block h-[148px] w-full rounded-[20px]" />
+            <div className="mt-2.5 grid grid-cols-5 gap-2.5">
+              <span className="m-skeleton col-span-3 block h-[124px] rounded-[20px]" />
+              <span className="m-skeleton col-span-2 block h-[124px] rounded-[20px]" />
+            </div>
+          </div>
           <div className="mt-8 space-y-3">
             <span className="m-skeleton block h-4 w-28" />
             <div className="-mx-5 flex gap-2.5 overflow-hidden px-5 md:-mx-8 md:px-8">
               {[0, 1, 2].map((i) => (
-                <span key={i} className="m-skeleton block h-[142px] w-[158px] flex-none rounded-2xl" />
+                <span key={i} className="m-skeleton block h-[185px] w-[148px] flex-none rounded-[20px]" />
               ))}
             </div>
           </div>
           <div className="mt-8 space-y-3">
             <span className="m-skeleton block h-4 w-24" />
+            <div className="space-y-2">
+              {[0, 1].map((i) => (
+                <span key={i} className="m-skeleton block h-[104px] rounded-[20px]" />
+              ))}
+            </div>
+          </div>
+          <div className="mt-8 space-y-3">
+            <span className="m-skeleton block h-4 w-20" />
             <div className="grid grid-cols-3 gap-2">
               {[0, 1, 2].map((i) => (
-                <span key={i} className="m-skeleton block aspect-square rounded-2xl" />
+                <span key={i} className="m-skeleton block aspect-square rounded-[12px]" />
               ))}
             </div>
           </div>
