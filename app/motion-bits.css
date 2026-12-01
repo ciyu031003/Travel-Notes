@@ -1,0 +1,323 @@
+/* ==========================================================================
+   动效原语 · M1（2026-12-02）
+   --------------------------------------------------------------------------
+   六个可复用原语（TiltCard / SpotlightCard / CountUp / RevealOnScroll /
+   StackCards / MarqueeStrip）的全部视觉。组件只写 CSS 变量与语义属性，
+   时长/缓动一律取 app/motion-tokens.css 的 --motion-*，颜色一律走 --ui-*。
+
+   命名：所有 class 以 .mb- 前缀（motion bits），避免与既有 .m-* / .wtl-* 撞。
+
+   降级（两条线，缺一不可）：
+     · prefers-reduced-motion: reduce —— 静止化：transform 归零、过渡取消、
+       marquee 停转、堆叠保留静态错落（那是静态构图，不是动效）；
+     · html.low-end（见 app/layout.tsx 的能力探测）—— 关闭高光/光斑/倾斜，
+       marquee 停转，只留最轻的 opacity。
+   两条线都由 JS（use-motion-env / 组件内的 matchMedia）提前避免挂监听，
+   CSS 侧只是兜底 —— 双保险。
+
+   性能：所有运动只写 transform / opacity；没有 will-change 常驻，
+   没有 backdrop-filter，没有 canvas / 第三方动画库。
+   ========================================================================== */
+
+:root {
+  /* Tilt */
+  --mb-tilt-perspective: 1000px;
+  --mb-tilt-glare-color: rgba(255, 255, 255, 0.52);
+  --mb-tilt-glare-size: 64%;
+  --mb-tilt-glare-blend: soft-light;
+
+  /* Spotlight */
+  --mb-spot-color: rgba(255, 255, 255, 0.62);
+  --mb-spot-rim: rgba(255, 255, 255, 0.20);
+
+  /* Reveal */
+  --mb-reveal-y: 12px;
+
+  /* Stack（几何默认值；组件会用内联 CSS 变量覆盖） */
+  --mb-stack-offset-y: 0px;
+  --mb-stack-rotate: 0deg;
+  --mb-stack-scale: 1;
+
+  /* Marquee */
+  --mb-marquee-duration: 26s;
+  --mb-marquee-fade: 40px;
+  --mb-marquee-gap: 12px;
+  --mb-marquee-mask: linear-gradient(
+    90deg,
+    transparent 0,
+    #000 var(--mb-marquee-fade),
+    #000 calc(100% - var(--mb-marquee-fade)),
+    transparent 100%
+  );
+}
+
+html.dark {
+  --mb-tilt-glare-color: rgba(255, 255, 255, 0.20);
+  --mb-spot-color: rgba(255, 226, 196, 0.20);
+  --mb-spot-rim: rgba(255, 255, 255, 0.10);
+}
+
+/* ── 1. TiltCard ─────────────────────────────────────────────────────────── */
+.mb-tilt {
+  position: relative;
+  /* 只动 transform：perspective + 两轴旋转，角度由组件写 --mb-tilt-rx/ry */
+  transform:
+    perspective(var(--mb-tilt-perspective))
+    rotateX(var(--mb-tilt-rx, 0deg))
+    rotateY(var(--mb-tilt-ry, 0deg));
+  transform-style: preserve-3d;
+  transition: transform var(--motion-base) var(--motion-ease-out);
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 可点击态：指针光标 + 键盘焦点环（hover 不是唯一线索） */
+.mb-tilt[data-mb-pressable='true'] {
+  cursor: pointer;
+}
+.mb-tilt:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+}
+.mb-tilt--disabled {
+  cursor: default;
+}
+
+/* 高光层：radial-gradient 跟随 --mb-glare-x/y，柔和提亮卡面（不做彩虹全息） */
+.mb-tilt__glare {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  overflow: hidden;
+  pointer-events: none;
+  background-image: radial-gradient(
+    circle at var(--mb-glare-x, 50%) var(--mb-glare-y, 50%),
+    var(--mb-tilt-glare-color) 0%,
+    transparent var(--mb-tilt-glare-size)
+  );
+  opacity: var(--mb-glare-opacity, 0);
+  transition: opacity var(--motion-base) var(--motion-ease-out);
+  mix-blend-mode: var(--mb-tilt-glare-blend);
+}
+
+/* ── 2. SpotlightCard ────────────────────────────────────────────────────── */
+.mb-spot {
+  position: relative;
+  isolation: isolate;
+}
+
+/* 光斑画在内容之下（z-index:-1 + isolation），不改变任何子元素定位 */
+.mb-spot::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: radial-gradient(
+    circle var(--mb-spot-r, 280px) at var(--mb-spot-x, 50%) var(--mb-spot-y, 50%),
+    var(--mb-spot-color) 0%,
+    transparent 70%
+  );
+  opacity: var(--mb-spot-opacity, 0);
+  transition: opacity var(--motion-slow) var(--motion-ease-out);
+}
+
+/* 极淡的环形反光：光斑外圈的"玻璃边"，low-end 一并关闭 */
+.mb-spot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: radial-gradient(
+    circle var(--mb-spot-r, 280px) at var(--mb-spot-x, 50%) var(--mb-spot-y, 50%),
+    transparent 58%,
+    var(--mb-spot-rim) 100%
+  );
+  opacity: var(--mb-spot-opacity, 0);
+  transition: opacity var(--motion-slow) var(--motion-ease-out);
+}
+
+/* ── 3. CountUp ──────────────────────────────────────────────────────────── */
+.mb-countup {
+  display: inline-block;
+  /* 等宽数字：数字滚动时宽度不抖（金额/统计条并排时很关键） */
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* ── 4. RevealOnScroll ───────────────────────────────────────────────────── */
+.mb-reveal {
+  transition:
+    opacity var(--motion-slow) var(--motion-ease-out),
+    transform var(--motion-slow) var(--motion-ease-out);
+  transition-delay: var(--mb-reveal-delay, 0ms);
+}
+
+/* 隐藏态只由 JS 写入的 data 属性触发：没有 JS 时内容默认可见 */
+.mb-reveal[data-mb-hidden='true'] {
+  opacity: 0;
+  transform: translate3d(0, var(--mb-reveal-y, 12px), 0);
+}
+
+/* ── 5. StackCards ───────────────────────────────────────────────────────── */
+.mb-stack {
+  position: relative;
+  display: grid;
+  width: 100%;
+  isolation: isolate;
+}
+
+.mb-stack__layer {
+  grid-area: 1 / 1;
+  position: relative;
+  /* 旋转原点在卡顶偏上一点：三层像被同一只手捏住上沿甩开 */
+  transform-origin: 50% 6%;
+  transform: translate3d(0, var(--mb-stack-offset-y, 0px), 0)
+    rotate(var(--mb-stack-rotate, 0deg))
+    scale(var(--mb-stack-scale, 1));
+  transition: transform var(--motion-base) var(--motion-ease-out);
+}
+
+/* 只有最上层可点/可聚焦；低层是纯装饰 */
+.mb-stack__layer[data-mb-stack-top='false'] {
+  pointer-events: none;
+}
+
+.mb-stack__hit {
+  display: block;
+  width: 100%;
+  border-radius: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.mb-stack__hit:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 3px;
+}
+
+/* ── 6. MarqueeStrip ─────────────────────────────────────────────────────── */
+.mb-marquee {
+  position: relative;
+  width: 100%;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.mb-marquee[data-mb-fade='true'] {
+  -webkit-mask-image: var(--mb-marquee-mask);
+  mask-image: var(--mb-marquee-mask);
+}
+
+.mb-marquee__viewport {
+  display: flex;
+  width: max-content;
+  align-items: center;
+  animation: mb-marquee-scroll var(--mb-marquee-duration, 26s) linear infinite;
+}
+
+.mb-marquee[data-mb-speed='slow'] {
+  --mb-marquee-duration: 44s;
+}
+
+.mb-marquee__group {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--mb-marquee-gap, 12px);
+  /* 组尾留一格间距：两份内容拼接处才不会粘在一起 */
+  padding-inline-end: var(--mb-marquee-gap, 12px);
+}
+
+@keyframes mb-marquee-scroll {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+/* hover / 键盘聚焦暂停：读内容的人不会被"抢着走"的字烦到 */
+.mb-marquee:hover .mb-marquee__viewport,
+.mb-marquee:focus-within .mb-marquee__viewport {
+  animation-play-state: paused;
+}
+
+/* ── 7. 降级：prefers-reduced-motion ─────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .mb-tilt {
+    transform: none;
+    transition: none;
+  }
+  .mb-tilt__glare {
+    display: none;
+  }
+  .mb-spot::before,
+  .mb-spot::after {
+    display: none;
+  }
+  .mb-reveal,
+  .mb-reveal[data-mb-hidden='true'] {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+  .mb-stack__layer {
+    transition: none;
+  }
+  .mb-marquee {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  .mb-marquee__viewport {
+    animation: none;
+  }
+  /* 静止时只留一份内容，否则读屏/视觉都是双份 */
+  .mb-marquee__group[aria-hidden='true'] {
+    display: none;
+  }
+}
+
+/* ── 8. 降级：html.low-end（低端设备） ───────────────────────────────────── */
+html.low-end .mb-tilt {
+  transform: none;
+  transition: none;
+}
+html.low-end .mb-tilt__glare {
+  display: none;
+}
+html.low-end .mb-spot::before,
+html.low-end .mb-spot::after {
+  display: none;
+}
+html.low-end .mb-stack__layer {
+  transition: none;
+}
+html.low-end .mb-reveal,
+html.low-end .mb-reveal[data-mb-hidden='true'] {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+html.low-end .mb-marquee {
+  overflow-x: auto;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html.low-end .mb-marquee__viewport {
+  animation: none;
+}
+html.low-end .mb-marquee__group[aria-hidden='true'] {
+  display: none;
+}
+
+/* ── 9. 触屏兜底：即使变量残留也不做 3D（pointer: coarse） ──────────────── */
+@media (pointer: coarse) {
+  .mb-tilt {
+    transform: none;
+  }
+}

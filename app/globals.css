@@ -3,6 +3,8 @@
 @import './mobile.css';
 @import './glass.css';
 @import './motion-tokens.css';
+/* 动效原语（M1，2026-12-02）：六个 .mb-* 原语的样式，见 app/motion-bits.css 文件头 */
+@import './motion-bits.css';
 @import './album-motion.css';
 @import './mobile-v6.css';
 @import './web-v4.css';
