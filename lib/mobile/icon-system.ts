@@ -102,6 +102,11 @@ import {
   Orbit,
   Rocket,
   X,
+  // 行程排布（O2）：拖拽抓手与键盘上移/下移
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
+  ArrowRight,
   // 类型
   type LucideIcon,
 } from 'lucide-react'
@@ -438,4 +443,9 @@ export {
   Orbit,
   Rocket,
   X,
+  // 行程排布（O2）：拖拽抓手与键盘上移/下移
+  GripVertical,
+  ArrowUp,
+  ArrowDown,
+  ArrowRight,
 }

@@ -1489,6 +1489,378 @@ html.dark .plan-convert-switch-thumb {
   }
 }
 
+/* ── O2 · 拖拽排序 ──────────────────────────────────────────────────────── */
+/* 抓手：明确的排序入口（触摸按下即拖，鼠标同样可拖；键盘 ↑↓/←→ 可达） */
+.plan-block-grip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 34px;
+  margin-left: -4px;
+  border-radius: 10px;
+  color: var(--ui-social-faint);
+  background: transparent;
+  touch-action: none;
+  cursor: grab;
+  transition: color var(--motion-fast) var(--motion-ease-out), background-color var(--motion-fast) linear;
+}
+.plan-block-grip:hover {
+  color: var(--ui-social-muted);
+  background: var(--ui-social-surface2);
+}
+.plan-block-grip:active {
+  cursor: grabbing;
+  color: var(--ui-space-accent-strong);
+  background: var(--ui-space-accent-soft);
+}
+.plan-block-grip:focus-visible {
+  outline: none;
+  color: var(--ui-space-accent-strong);
+  box-shadow: inset 0 0 0 2px var(--ui-space-accent);
+}
+
+/* 拖拽中：整页禁选、抓手显示抓取光标；被拖走的块在原位留一个虚位稳定布局 */
+body.is-plan-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing;
+}
+.plan-block-slot {
+  min-height: 66px;
+  border-radius: 20px;
+  border: 1px dashed var(--ui-social-line-strong);
+  background: var(--ui-social-surface-50);
+}
+.plan-timeline[data-dragging='true'] .plan-block-card {
+  transition: none;
+}
+
+/* 同天落点线：一条 2px 主题色横线 + 端点 */
+.plan-drop-marker {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 18px;
+  margin: -4px 0 -4px 0;
+  padding-left: 64px;
+}
+.plan-drop-marker::before {
+  content: '';
+  flex: 1;
+  height: 2px;
+  border-radius: 999px;
+  background: var(--ui-space-accent);
+}
+.plan-drop-marker-dot {
+  position: absolute;
+  left: 58px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--ui-space-accent);
+  box-shadow: 0 0 0 3px var(--ui-social-bg);
+}
+
+/* 拖动浮层：fixed 跟手（只动 transform），内容与卡片同构 */
+.plan-drag-ghost {
+  position: fixed;
+  z-index: 140;
+  pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+}
+.plan-drag-ghost .plan-block-card {
+  background: var(--ui-social-surface);
+  border-radius: 20px;
+  box-shadow:
+    0 18px 40px -18px color-mix(in srgb, var(--ui-social-text) 42%, transparent),
+    inset 0 0 0 1px var(--ui-space-accent);
+  transform: scale(1.02);
+  transition: none;
+}
+.plan-drag-ghost-grip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  color: var(--ui-space-accent-strong);
+}
+
+/* 跨天落点条：拖拽时才出现，横向滚动的日期芯片 */
+.plan-drop-bar {
+  position: fixed;
+  right: var(--ui-mobile-gutter);
+  bottom: calc(var(--ui-mobile-safe-top) + 12px);
+  left: var(--ui-mobile-gutter);
+  z-index: 140;
+  padding: 10px 12px 12px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--ui-social-bg) 92%, transparent);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: 0 20px 44px -20px color-mix(in srgb, var(--ui-social-text) 46%, transparent), inset 0 0 0 1px var(--ui-social-line);
+}
+.plan-drop-bar-title {
+  margin: 0 0 8px;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ui-social-muted);
+}
+.plan-drop-bar-days {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.plan-drop-bar-days::-webkit-scrollbar {
+  display: none;
+}
+.plan-drop-day {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 78px;
+  padding: 7px 12px;
+  border-radius: 14px;
+  background: var(--ui-social-surface);
+  box-shadow: inset 0 0 0 1px var(--ui-social-line);
+}
+.plan-drop-day[data-current='true'] {
+  box-shadow: inset 0 0 0 1px var(--ui-social-line-strong);
+}
+.plan-drop-day[data-active='true'] {
+  background: var(--ui-space-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ui-space-accent);
+}
+.plan-drop-day-index {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--ui-social-text);
+  font-variant-numeric: tabular-nums;
+}
+.plan-drop-day[data-active='true'] .plan-drop-day-index {
+  color: var(--ui-space-accent-text);
+}
+.plan-drop-day-date {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--ui-social-faint);
+}
+
+/* ── O2 · 天底部快速添加入口 ───────────────────────────────────────────── */
+.plan-quick-add-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 46px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 20px;
+  border: 1px dashed var(--ui-social-line-strong);
+  text-align: left;
+  background: transparent;
+  transition: transform var(--motion-fast) var(--motion-ease-out), background-color var(--motion-fast) linear;
+}
+.plan-quick-add-trigger:active {
+  transform: scale(0.99);
+  background: var(--ui-social-surface-50);
+}
+.plan-quick-add-plus {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  color: var(--ui-space-accent-strong);
+  background: var(--ui-space-accent-soft);
+}
+.plan-quick-add-main {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--ui-social-text);
+}
+.plan-quick-add-hint {
+  margin-left: auto;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ui-social-faint);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ── O2 · 快速添加面板（BottomSheet 内容） ─────────────────────────────── */
+.plan-quick-add {
+  padding: 2px 0 8px;
+}
+.plan-quick-add-lead {
+  margin: 0 0 12px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--ui-social-muted);
+}
+.plan-quick-add-periods {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.plan-quick-add-period {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-height: 48px;
+  padding: 7px 6px;
+  border-radius: 12px;
+  background: var(--ui-social-surface2);
+  box-shadow: inset 0 0 0 1px var(--ui-social-line);
+  transition: transform var(--motion-fast) var(--motion-ease-out), background-color var(--motion-fast) linear;
+}
+.plan-quick-add-period:active {
+  transform: scale(0.97);
+}
+.plan-quick-add-period[aria-pressed='true'] {
+  background: var(--ui-space-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ui-space-accent);
+}
+.plan-quick-add-period-label {
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--ui-social-text);
+}
+.plan-quick-add-period[aria-pressed='true'] .plan-quick-add-period-label {
+  color: var(--ui-space-accent-text);
+}
+.plan-quick-add-period-time {
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--ui-social-faint);
+  font-variant-numeric: tabular-nums;
+}
+.plan-quick-add-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-quick-add-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  padding: 10px 12px;
+  border-radius: 20px;
+  text-align: left;
+  background: var(--ui-social-surface);
+  box-shadow: inset 0 0 0 1px var(--ui-space-hairline);
+  transition: transform var(--motion-fast) var(--motion-ease-out), background-color var(--motion-fast) linear;
+}
+.plan-quick-add-item:active {
+  transform: scale(0.99);
+  background: var(--ui-social-surface2);
+}
+.plan-quick-add-item:disabled {
+  opacity: 0.6;
+}
+.plan-quick-add-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.plan-quick-add-label {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 500;
+  color: var(--ui-social-text);
+}
+.plan-quick-add-time {
+  flex: none;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ui-space-accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+.plan-quick-add-foot {
+  margin: 12px 0 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ui-social-faint);
+}
+
+/* ── O2 · Hero 预算执行对比 ───────────────────────────────────────────── */
+.plan-hero-budget {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--ui-social-line);
+}
+.plan-hero-budget-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.plan-hero-budget-text {
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--ui-social-text);
+  font-variant-numeric: tabular-nums;
+}
+.plan-hero-budget-percent {
+  flex: none;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ui-social-muted);
+  font-variant-numeric: tabular-nums;
+}
+.plan-hero-budget[data-over='true'] .plan-hero-budget-text,
+.plan-hero-budget-percent[data-over='true'] {
+  color: var(--ui-mobile-danger);
+}
+.plan-hero-budget-track {
+  position: relative;
+  height: 6px;
+  margin-top: 7px;
+  border-radius: 999px;
+  background: var(--ui-social-surface2);
+  overflow: hidden;
+}
+.plan-hero-budget-fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-origin: left center;
+  background: var(--ui-space-accent);
+  transition: transform var(--motion-slow) var(--motion-ease-out);
+}
+.plan-hero-budget[data-over='true'] .plan-hero-budget-fill {
+  background: var(--ui-mobile-danger);
+}
+.plan-hero-budget-over {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  margin: 8px 0 0;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--ui-mobile-danger);
+}
+
+/* ── O2 · 天内容区（左右滑动切天） ─────────────────────────────────────── */
+.plan-day-panel {
+  touch-action: pan-y;
+}
+
 /* ── 减动效 / 降透明 ─────────────────────────────────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   .plan-hero-progress-fill,
@@ -1497,6 +1869,11 @@ html.dark .plan-convert-switch-thumb {
   .plan-convert-switch-thumb,
   .plan-day-tab,
   .plan-block-card,
+  .plan-block-grip,
+  .plan-hero-budget-fill,
+  .plan-quick-add-trigger,
+  .plan-quick-add-period,
+  .plan-quick-add-item,
   .plan-checklist-body,
   .plan-checklist-caret,
   .plan-collab-input-box,

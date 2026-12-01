@@ -22,6 +22,7 @@ import {
 } from './plan-types'
 import { useCollabStatus, usePlanPeers, usePlanRecord, usePlanStats, usePlanStore } from './plan-collab-context'
 import { displayName, userSlot } from './plan-user-color'
+import { budgetExecutionText, budgetOverNote, budgetExecutionFromPlannedCents } from './plan-budget'
 import type { CollabUser } from '@/lib/client/plan-collab-types'
 
 const STATUS_ICON: Record<string, typeof Clock> = {
@@ -73,6 +74,14 @@ export function PlanOverviewHero({
 
   const converted = plan.convertedTravelId != null
   const StatusIcon = STATUS_ICON[plan.status] ?? Clock
+
+  // O2 · 预算执行对比：块 costCents 求和（stats.plannedCents，单位分）vs plan.budget（元）。
+  // 老数据/外部写入可能只把预算放在 planMeta.budget 里，这里兜底读一次；
+  // 文案与是否标红都交给纯函数（components/space/plans/plan-budget.ts，单测覆盖）。
+  const metaBudget = plan.planMeta && typeof plan.planMeta.budget === 'number' ? plan.planMeta.budget : null
+  const budgetExec = budgetExecutionFromPlannedCents(plan.budget ?? metaBudget, stats.plannedCents)
+  const budgetText = budgetExecutionText(budgetExec)
+  const budgetOver = budgetOverNote(budgetExec)
 
   return (
     <section className="plan-hero lg-card" aria-label="计划概览">
@@ -151,6 +160,37 @@ export function PlanOverviewHero({
           <span className="plan-hero-progress-fill" style={{ transform: `scaleX(${stats.percent / 100})` }} />
         </div>
       </div>
+
+      {budgetText && (
+        <div className="plan-hero-budget" data-over={budgetExec.over ? 'true' : undefined}>
+          <div className="plan-hero-budget-head">
+            <span className="plan-hero-budget-text">{budgetText}</span>
+            {budgetExec.percent != null && (
+              <span className="plan-hero-budget-percent" data-over={budgetExec.over ? 'true' : undefined}>
+                {budgetExec.percent}%
+              </span>
+            )}
+          </div>
+          {budgetExec.percent != null && (
+            <div
+              className="plan-hero-budget-track"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.min(100, budgetExec.percent)}
+              aria-label={'预算已用 ' + budgetExec.percent + '%'}
+            >
+              <span className="plan-hero-budget-fill" style={{ transform: 'scaleX(' + Math.min(1, budgetExec.percent / 100) + ')' }} />
+            </div>
+          )}
+          {budgetOver && (
+            <p className="plan-hero-budget-over" role="status">
+              <Icon icon={AlertCircle} size="sm" />
+              {budgetOver}
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="plan-hero-foot">
         <div className="plan-hero-online">

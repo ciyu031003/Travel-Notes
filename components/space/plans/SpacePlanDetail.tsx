@@ -15,7 +15,7 @@
  * 数据流：GET 详情先渲染 → 文档就绪后以 Y.Doc 为准 → REST 写响应合并回文档。
  * 性能：Hero 只订阅 stats/plan，天切换只渲染当前天，每张卡只订阅自己那一块。
  */
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, MotionConfig, motion } from 'motion/react'
 import { Icon } from '@/components/mobile/Icon'
@@ -45,12 +45,14 @@ import {
 import { PlanOverviewHero } from './PlanOverviewHero'
 import { PlanDayTabs } from './PlanDayTabs'
 import { PlanDayTimeline } from './PlanDayTimeline'
+import { PlanQuickAddSheet, type QuickAddSubmission } from './PlanQuickAdd'
 import { PlanItemEditor } from './PlanItemEditor'
 import { PlanConvertCard } from './PlanConvertCard'
 import { PlanChecklist } from './PlanChecklist'
 import { dayDateLabel } from './plan-itinerary-meta'
 import { userSlot } from './plan-user-color'
 import { errorMessageOf, spacePlansHref } from './plan-types'
+import { useDaySwipe } from './use-day-swipe'
 
 interface MeProfile {
   id?: number
@@ -187,8 +189,13 @@ function PlanDetailBody({
   const status = useCollabStatus()
 
   const [activeDayId, setActiveDayId] = useState<number | null>(null)
+  // 切天动效方向：下一段内容从右侧滑入（1）还是左侧滑入（-1）；只影响 transform，减动效时 motion 直接落终值
+  const [dayDirection, setDayDirection] = useState(1)
   const [editorItemId, setEditorItemId] = useState<number | null>(null)
   const [composerOpen, setComposerOpen] = useState(false)
+  const [quickAddOpen, setQuickAddOpen] = useState(false)
+  const [quickAddBusy, setQuickAddBusy] = useState(false)
+  const editorOpenTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -203,6 +210,42 @@ function PlanDetailBody({
       setActiveDayId(days[0].id)
     }
   }, [days, activeDayId])
+
+  /**
+   * 切天的唯一入口：tab 点击 / 左右滑动 / 跨天拖拽落位后都走这里。
+   * 同时记录方向，让进入/退出动画按「往左翻还是往右翻」走 transform（只动 opacity/transform）。
+   */
+  const goToDay = useCallback(
+    (dayId: number) => {
+      const to = days.findIndex((day) => day.id === dayId)
+      if (to < 0) return
+      const from = activeDayId == null ? -1 : days.findIndex((day) => day.id === activeDayId)
+      if (from >= 0 && to !== from) setDayDirection(to > from ? 1 : -1)
+      setActiveDayId(dayId)
+    },
+    [activeDayId, days],
+  )
+
+  // 左右滑动切天：方向锁 / 阈值 / 与拖拽互斥都在 use-day-swipe 里；这里只负责翻到相邻天
+  const swipeOnSwipe = useCallback(
+    (direction: 'prev' | 'next') => {
+      const index = days.findIndex((day) => day.id === activeDayId)
+      if (index < 0) return
+      const next = direction === 'next' ? days[index + 1] : days[index - 1]
+      if (next) goToDay(next.id)
+    },
+    [activeDayId, days, goToDay],
+  )
+  const swipeHandlers = useDaySwipe({ enabled: days.length > 1 && activeDayId != null, onSwipe: swipeOnSwipe })
+
+  // 离开页面时清掉「关抽屉 → 开编辑器」之间的延时器，避免卸载后再 setState
+  useEffect(
+    () => () => {
+      if (editorOpenTimer.current) clearTimeout(editorOpenTimer.current)
+      editorOpenTimer.current = null
+    },
+    [],
+  )
 
   // 补骨架需要起止日期（只有开始日期时引擎按一日游生成，所以看开始日期就够）
   const hasDates = Boolean(plan.startDate)
@@ -232,6 +275,39 @@ function PlanDetailBody({
       toast.error(err instanceof Error ? err.message : '新增失败')
     } finally {
       setAdding(false)
+    }
+  }
+
+  /**
+   * 快速添加：模板 + 时间段 → 按当天日期预填起止时间写一块。
+   * 写库走 store.createItem（REST 成功后 applyRow 合进 Y.Doc），多人实时一致；
+   * 成功后直接打开编辑器，用户只需要补标题/地点/花销。
+   */
+  const createFromTemplate = async (submission: QuickAddSubmission) => {
+    if (!activeDay || quickAddBusy) return
+    setQuickAddBusy(true)
+    try {
+      const item = await store.createItem({
+        dayId: activeDay.id,
+        kind: submission.template.kind,
+        title: submission.template.title,
+        startAt: submission.startAt,
+        endAt: submission.endAt,
+      })
+      setQuickAddOpen(false)
+      // 两个 BottomSheet 不能在同一帧交接：关闭方的 useCloseOnBack 清理会 history.back()，
+      // 那条 popstate 会把刚打开的编辑器当成「用户按了返回」立刻关掉（关闭动画里一闪而退）。
+      // 错开一拍：先让快速添加抽屉关掉并消化掉它压入的历史项，再开块编辑器。
+      if (editorOpenTimer.current) clearTimeout(editorOpenTimer.current)
+      editorOpenTimer.current = setTimeout(() => {
+        editorOpenTimer.current = null
+        setEditorItemId(item.id)
+      }, 180)
+      toast.success('已添加「' + submission.template.label + '」')
+    } catch (err) {
+      toast.error(errorMessageOf(err, '添加失败'))
+    } finally {
+      setQuickAddBusy(false)
     }
   }
 
@@ -366,18 +442,21 @@ function PlanDetailBody({
           </section>
         ) : (
           <>
-            <PlanDayTabs days={days} activeDayId={activeDayId} onChange={setActiveDayId} />
+            <PlanDayTabs days={days} activeDayId={activeDayId} onChange={goToDay} />
 
             <AnimatePresence mode="wait" initial={false}>
               <motion.div
                 key={activeDayId ?? 'day'}
                 id={'plan-day-panel-' + (activeDayId ?? 'none')}
+                className="plan-day-panel"
                 role="tabpanel"
                 aria-labelledby={'plan-day-tab-' + (activeDayId ?? 'none')}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
+                initial={{ opacity: 0, x: 24 * dayDirection }}
+                animate={{ opacity: 1, x: 0 }}
+                exit={{ opacity: 0, x: -16 * dayDirection }}
                 transition={{ duration: SPACE_DUR.base, ease: SPACE_EASE_OUT }}
+                style={{ touchAction: 'pan-y' }}
+                {...swipeHandlers}
               >
                 {activeDay && (
                   <>
@@ -413,9 +492,12 @@ function PlanDetailBody({
 
                     <PlanDayTimeline
                       items={items}
+                      days={days}
+                      activeDayId={activeDayId}
                       canEdit={canEdit}
                       onOpen={(itemId) => setEditorItemId(itemId)}
-                      onAdd={() => void addItem(activeDay.id)}
+                      onQuickAdd={() => setQuickAddOpen(true)}
+                      onMoved={goToDay}
                     />
                   </>
                 )}
@@ -473,6 +555,14 @@ function PlanDetailBody({
             activeDayId={activeDayId}
             onClose={() => setEditorItemId(null)}
             onMoved={(dayId) => setActiveDayId(dayId)}
+          />
+          <PlanQuickAddSheet
+            open={quickAddOpen}
+            day={activeDay}
+            items={items}
+            busy={quickAddBusy}
+            onClose={() => setQuickAddOpen(false)}
+            onCreate={(submission) => void createFromTemplate(submission)}
           />
           <SpacePlanComposer
             open={composerOpen}

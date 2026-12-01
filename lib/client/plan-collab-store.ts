@@ -40,6 +40,8 @@ export interface PlanStats {
   gapCount: number
   /** 0-100：已填块占比 */
   percent: number
+  /** 全部块 costCents 求和（分）；Hero 的「预算 vs 已排」对比用 */
+  plannedCents: number
   firstGap: PlanGap | null
   gaps: PlanGap[]
 }
@@ -59,6 +61,8 @@ export interface CreateItemInput {
   kind?: PlanItemKind
   title?: string
   startAt?: string | null
+  /** 结束时间（墙上时间）；快速添加会按模板时长一起预填 */
+  endAt?: string | null
   costCents?: number | null
   place?: string | null
   note?: string | null
@@ -182,6 +186,7 @@ export class PlanCollabStore {
     done: 0,
     gapCount: 0,
     percent: 0,
+    plannedCents: 0,
     firstGap: null,
     gaps: [],
   }
@@ -314,17 +319,32 @@ export class PlanCollabStore {
     this.client = client
     client.onDocChange(() => this.scheduleRecompute())
     client.onSync(() => {
-      // 迟到的服务端快照：把 REST 里还没进文档的行补上（幂等）
-      client.seed(this.initialDetail.days, this.initialDetail.items, this.initialDetail.plan.planMeta)
+      // 迟到的服务端快照：把本地还没有的行补进文档（幂等）
+      this.seedDoc(client)
       this.scheduleRecompute()
     })
     client.onAwarenessChange(() => this.refreshPeers())
     client.start()
     await client.whenReady()
     if (this.destroyed) return
-    client.seed(this.initialDetail.days, this.initialDetail.items, this.initialDetail.plan.planMeta)
+    this.seedDoc(client)
     this.connected = true
     this.rebuild()
+  }
+
+  /**
+   * 给 Y.Doc 补种「本地已知的行」。
+   *
+   * 为什么不用 initialDetail（进入页面那一刻的 REST 快照）：协同首帧要等
+   * token + WS 握手 + IndexedDB 载入（最坏 1-4s），这段时间用户可能已经
+   * 拖拽/新增/勾选过（乐观更新写进了 itemSnapshots）。若 seed 用旧快照，
+   * 文档就绪的那一刻会用旧排序/旧字段覆盖视图 —— 表现为「拖完/按完↑↓ 过一秒又弹回去」。
+   * 这里以本地快照为准补种（只补缺的 id，幂等），本地改动不会丢。
+   */
+  private seedDoc(client: PlanCollabClient): void {
+    const days = this.daysSnapshot.length > 0 ? [...this.daysSnapshot] : this.initialDetail.days
+    const items = this.itemSnapshots.size > 0 ? Array.from(this.itemSnapshots.values()) : this.initialDetail.items
+    client.seed(days, items, this.plan.planMeta ?? this.initialDetail.plan.planMeta ?? null)
   }
 
   /** 文本字段绑到 Y.Text；文档未就绪时返回 null（UI 退回只读/本地输入） */
@@ -448,6 +468,7 @@ export class PlanCollabStore {
       stats.done !== prevStats.done ||
       stats.dayCount !== prevStats.dayCount ||
       stats.gapCount !== prevStats.gapCount ||
+      stats.plannedCents !== prevStats.plannedCents ||
       stats.firstGap?.dayId !== prevStats.firstGap?.dayId ||
       stats.firstGap?.itemId !== prevStats.firstGap?.itemId
     ) {
@@ -461,6 +482,7 @@ export class PlanCollabStore {
     let total = 0
     let filled = 0
     let done = 0
+    let plannedCents = 0
     for (const day of this.daysSnapshot) {
       const items = this.daySnapshots.get(day.id) ?? []
       if (items.length === 0) {
@@ -472,6 +494,10 @@ export class PlanCollabStore {
         if (isItemFilled(item)) filled += 1
         else gaps.push({ dayId: day.id, itemId: item.id, label: item.title || '还没填内容的安排' })
         if (item.done) done += 1
+        // 预算执行对比：按「分」累加，避免浮点误差（只算填了金额的块）
+        if (typeof item.costCents === 'number' && Number.isFinite(item.costCents) && item.costCents > 0) {
+          plannedCents += Math.round(item.costCents)
+        }
       }
     }
     return {
@@ -481,6 +507,7 @@ export class PlanCollabStore {
       done,
       gapCount: gaps.length,
       percent: total === 0 ? 0 : Math.round((filled / total) * 100),
+      plannedCents,
       firstGap: gaps[0] ?? null,
       gaps,
     }
@@ -506,6 +533,10 @@ export class PlanCollabStore {
 
   private applyRow(row: PlanItemRow): void {
     if (this.client) this.client.applyItemRow(row)
+    // 文档还没 seed（协同连不上 / 首帧就写）时，readItems 走的是 itemSnapshots：
+    // 这里同步写一份，保证「离线先写本机」在 REST 返回后立刻可见（否则新块要等
+    // 文档同步超时后 seed 完才出现，编辑器会先显示「这一块已经不在行程里了」）。
+    this.itemSnapshots.set(row.id, row)
     this.scheduleRecompute()
   }
 
@@ -515,6 +546,7 @@ export class PlanCollabStore {
       kind: input.kind ?? 'SPOT',
       title: input.title,
       startAt: input.startAt ?? undefined,
+      endAt: input.endAt ?? undefined,
       costCents: input.costCents ?? undefined,
       place: input.place ?? undefined,
       note: input.note ?? undefined,
@@ -593,7 +625,7 @@ export class PlanCollabStore {
       dayId: existing?.dayId ?? conflict.current.dayId,
     }
     if (this.client) this.client.applyItemRow(row, { forceText: true })
-    else this.itemSnapshots.set(row.id, row)
+    this.itemSnapshots.set(row.id, row)
     this.scheduleRecompute()
   }
 
@@ -613,7 +645,7 @@ export class PlanCollabStore {
   /** 本地先落（乐观更新），REST 成功后用服务端行校正；失败回滚 */
   private applyOptimisticRow(row: PlanItemRow): void {
     if (this.client) this.client.applyItemRow(row)
-    else this.itemSnapshots.set(row.id, row)
+    this.itemSnapshots.set(row.id, row)
     this.scheduleRecompute()
   }
 
@@ -639,16 +671,54 @@ export class PlanCollabStore {
     }
   }
 
-  async moveItem(itemId: number, dayId: number): Promise<void> {
+  /**
+   * 移动/排序一块（拖拽落位、键盘上移下移、编辑器里换天都走这里）。
+   *
+   * `sortOrder` = **目标天内的最终插入位置**（0 基；省略时跨天追加到末尾）。
+   * 乐观更新做在本地文档上：源天与目标天先按目标顺序重排（跨天时源天压实），
+   * REST 成功后用服务端返回的两天最新行（含新 sortOrder/version）逐块校正；
+   * 失败（404/403/网络）整体回滚到移动前，并把错误抛给调用方提示。
+   */
+  async moveItem(itemId: number, dayId: number, sortOrder?: number): Promise<void> {
     const current = this.itemSnapshots.get(itemId)
     if (!current) throw new PlanStoreError('这一块不存在，可能已被其他人删除', 404)
-    // 乐观：先在文档里挪过去（跨天后立刻出现在目标天）
-    if (this.client) this.client.applyItemMove(itemId, dayId, current.sortOrder)
+    const sourceDayId = current.dayId
+    const targetDayId = dayId
+    const targetSiblings = this.getDayItems(targetDayId).filter((item) => item.id !== itemId)
+    const targetIndex = Math.max(0, Math.min(targetSiblings.length, Math.trunc(sortOrder ?? targetSiblings.length)))
+
+    // 快照：源天 + 目标天所有块的 (dayId, sortOrder)，失败时原样写回
+    const before = new Map<number, { dayId: number; sortOrder: number }>()
+    for (const item of this.getDayItems(sourceDayId)) before.set(item.id, { dayId: item.dayId, sortOrder: item.sortOrder })
+    if (targetDayId !== sourceDayId) {
+      for (const item of this.getDayItems(targetDayId)) before.set(item.id, { dayId: item.dayId, sortOrder: item.sortOrder })
+    }
+
+    const writeLocal = (id: number, nextDayId: number, nextSortOrder: number) => {
+      if (this.client) this.client.applyItemMove(id, nextDayId, nextSortOrder)
+      // 同 applyRow：文档未 seed 时 readItems 用快照，乐观重排必须同时写快照
+      const row = this.itemSnapshots.get(id)
+      if (row && (row.dayId !== nextDayId || row.sortOrder !== nextSortOrder)) {
+        this.itemSnapshots.set(id, { ...row, dayId: nextDayId, sortOrder: nextSortOrder })
+      }
+    }
+
+    // 乐观：先本地落位（同一帧里列表就按新顺序渲染，不等网络）
+    writeLocal(itemId, targetDayId, targetIndex)
+    targetSiblings.forEach((item, index) => {
+      writeLocal(item.id, targetDayId, index >= targetIndex ? index + 1 : index)
+    })
+    if (sourceDayId !== targetDayId) {
+      this.getDayItems(sourceDayId)
+        .filter((item) => item.id !== itemId)
+        .forEach((item, index) => writeLocal(item.id, sourceDayId, index))
+    }
     this.scheduleRecompute()
+
     try {
       const json = await this.request<{ item: PlanItemRow; days?: PlanAffectedDay[] }>(
         `/api/spaces/${this.spaceId}/plans/${this.planId}/items/${itemId}/move`,
-        { method: 'POST', body: JSON.stringify({ dayId }) },
+        { method: 'POST', body: JSON.stringify({ dayId, sortOrder: targetIndex }) },
       )
       // 服务端在同一个事务里把源天/目标天重排成 0..n-1，并只给受影响的块 +1 version。
       // 响应带回这两天的最新行 → 逐块写回本地文档，本地（以及随后的 materialize）
@@ -657,8 +727,10 @@ export class PlanCollabStore {
       if (affectedDays) {
         for (const day of affectedDays) {
           for (const row of day.items) {
-            if (this.client) this.client.applyItemMove(row.id, day.id, row.sortOrder, row.version)
-            else this.itemSnapshots.set(row.id, row)
+            // 用完整行合并（而不是只写 dayId/sortOrder）：文档还没 seed 时
+            // applyItemMove 会因为没有 map 直接跳过，随后 seed 就会用旧顺序覆盖。
+            if (this.client) this.client.applyItemRow(row)
+            this.itemSnapshots.set(row.id, row)
           }
         }
       } else if (this.client && json.item) {
@@ -668,8 +740,9 @@ export class PlanCollabStore {
       }
       this.scheduleRecompute()
     } catch (error) {
-      if (this.client) this.client.applyItemMove(itemId, current.dayId, current.sortOrder, current.version)
-      else this.applyRow(current)
+      // 回滚：先把所有受影响块恢复到移动前的天与序号，再把错误交给调用方提示
+      before.forEach((prev, id) => writeLocal(id, prev.dayId, prev.sortOrder))
+      this.scheduleRecompute()
       throw error
     }
   }

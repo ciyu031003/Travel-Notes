@@ -682,8 +682,15 @@ export class PrismaSpacePlanCollabRepository {
   /**
    * 跨天/排序：把一块移到目标天，并把「目标天」与「原天」重新编号成 0..n-1。
    *
-   * 版本语义（P2 遗留收尾）：只给**真正受影响**的块 +1 version ——
-   *   · 被移动的块：dayId/sortOrder 至少有一个变了 → 必 +1（且写入 updatedBy）；
+   * `targetSortOrder` 的语义（O2 拖拽排序）：**块在目标天内的最终插入位置**（0 基），
+   * 超出范围自动夹到 [0, n]。为什么按「插入位置」而不是裸 sortOrder 落库：
+   * 目标天其余块的序号是 0..n-1 的连续整数，直接写一个相同的 sortOrder 会撞号，
+   * 只能靠 id 决胜 —— 于是「A 拖到 B 之后」能不能落对位置取决于两条记录的 id 大小。
+   * 这里改成：先读出目标天除自己以外的行（已按 sortOrder 排好），把块插到第 index 位，
+   * 再统一重排成 0..n-1，落位结果与 id 无关、可重放。
+   *
+   * 版本语义（沿用 P2）：只给**真正受影响**的块 +1 version ——
+   *   · 被移动的块：必 +1（dayId 或顺序至少有一处变了，写入 updatedBy）；
    *   · 同天其余块：只有 sortOrder 变了才 +1；顺序没变的一律不动，
    *     避免「挪了一块，别人正在编辑的另外八块版本全跳」。
    * 返回值带上受影响天的最新行（含块），客户端 store 据此一次性校正本地 Y.Doc 顺序，
@@ -704,38 +711,67 @@ export class PrismaSpacePlanCollabRepository {
       if (!current) return { itemId: null, eventId: null, order: [] as number[], dayIds: [] as number[] }
 
       const sourceDayId = current.dayId
-      // ① 先把块落到目标天（位置先按客户端给的序号，稍后统一重排为 0..n-1）
-      await tx.spacePlanItem.update({
-        where: { id: itemId },
-        data: { dayId: targetDayId, sortOrder: Math.max(0, Math.trunc(targetSortOrder)) },
-      })
-
       const dayIds = sourceDayId === targetDayId ? [targetDayId] : [targetDayId, sourceDayId]
-      let movedBumped = false
-      const order: number[] = []
 
-      // ② 受影响天各自重排成 0..n-1：顺序没变的行完全不碰
-      for (const dayId of dayIds) {
-        const rows = await tx.spacePlanItem.findMany({
-          where: { dayId },
+      // ① 目标天里除自己以外的行（已按 sortOrder 排列）—— 决定最终插入位置
+      //    在内存里过滤掉自己（而不是 where.id: { not }）：单测 mock 不实现 where 过滤，
+      //    线上多一次 filter 也远比多一次 SQL 更轻，且语义一致。
+      const targetRows = (
+        await tx.spacePlanItem.findMany({
+          where: { dayId: targetDayId },
           orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
           select: { id: true, sortOrder: true },
         })
-        if (dayId === targetDayId) order.push(...rows.map((row) => row.id))
-        for (let index = 0; index < rows.length; index += 1) {
-          const row = rows[index]
-          const isMoved = row.id === itemId
-          if (row.sortOrder === index && !isMoved) continue
+      ).filter((row) => row.id !== itemId)
+      const insertIndex = Math.max(0, Math.min(Math.trunc(targetSortOrder), targetRows.length))
+      const order = targetRows.map((row) => row.id)
+      order.splice(insertIndex, 0, itemId)
+
+      // ② 先落位（dayId + 占位序号）；随后按最终顺序统一重排，占位值不参与最终结果
+      await tx.spacePlanItem.update({
+        where: { id: itemId },
+        data: { dayId: targetDayId, sortOrder: insertIndex },
+      })
+
+      // ③ 目标天重排成 0..n-1：被移动块必 +1 version；其余块只在序号变化时 +1
+      let movedBumped = false
+      for (let index = 0; index < order.length; index += 1) {
+        if (index === insertIndex) {
+          await tx.spacePlanItem.update({
+            where: { id: itemId },
+            data: { sortOrder: index, version: { increment: 1 }, updatedBy: actor },
+          })
+          movedBumped = true
+          continue
+        }
+        const row = targetRows[index > insertIndex ? index - 1 : index]
+        if (row.sortOrder === index) continue
+        await tx.spacePlanItem.update({
+          where: { id: row.id },
+          data: { sortOrder: index, version: { increment: 1 }, updatedBy: actor },
+        })
+      }
+
+      // ④ 源天（跨天时）：剩下的块重排成 0..n-1，同样只动序号变了的
+      if (sourceDayId !== targetDayId) {
+        const sourceRows = (
+          await tx.spacePlanItem.findMany({
+            where: { dayId: sourceDayId },
+            orderBy: [{ sortOrder: 'asc' }, { id: 'asc' }],
+            select: { id: true, sortOrder: true },
+          })
+        ).filter((row) => row.id !== itemId)
+        for (let index = 0; index < sourceRows.length; index += 1) {
+          const row = sourceRows[index]
+          if (row.sortOrder === index) continue
           await tx.spacePlanItem.update({
             where: { id: row.id },
             data: { sortOrder: index, version: { increment: 1 }, updatedBy: actor },
           })
-          if (isMoved) movedBumped = true
         }
       }
 
-      // ③ 被移动块的序号恰好没变（例如目标日内原地上下挪一格又落回原 index）也要 +1：
-      //    dayId 变了就是内容变化，拿到旧 version 的客户端必须知道。
+      // ⑤ 被移动块没被上面的重排碰到（理论上不会，留兜底）：dayId 变了就是内容变化
       if (!movedBumped) {
         await tx.spacePlanItem.update({
           where: { id: itemId },
@@ -747,6 +783,7 @@ export class PrismaSpacePlanCollabRepository {
         id: itemId,
         dayId: targetDayId,
         sourceDayId,
+        index: insertIndex,
         order,
         dayIds,
       })
