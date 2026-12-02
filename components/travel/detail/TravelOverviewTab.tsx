@@ -9,6 +9,7 @@ import ExpenseDeck from '@/components/mobile/expense/ExpenseDeck'
 import { buildExpenseDeck } from '@/lib/expense-card/derive'
 import type { ExpenseDeckData } from '@/lib/expense-card/types'
 import { itineraryIconOf } from '@/lib/mobile/icon-system'
+import TripMapCard from '@/components/map/TripMapCard'
 import { dayFullLabel, formatMoney, formatTime, rangeDays } from './format'
 import type { ExpenseItem, TimelineDay, TravelInfoForDetail, ViewerPhotoLike } from './types'
 
@@ -118,6 +119,9 @@ export default function TravelOverviewTab({
           </div>
         </div>
       )}
+
+      {/* 旅行地图（P1）：有 key 走实时地图，无 key/离线自动降级为地点信息卡 */}
+      <TripMapCard location={travel.location} title={travel.title ? travel.title + ' · 地图' : undefined} />
 
       {/* 相册横滑 */}
       {photos.length > 0 && (

@@ -38,6 +38,9 @@ export default defineConfig({
     reuseExistingServer: !process.env.CI,
     timeout: 300_000,
     // 视觉基线（task-32）覆盖 /dev/ui* 预览台：生产构建默认 404，测试服务显式开启。
-    env: { DEV_UI: '1' },
+    // AMAP key 是构建期注入的：不给 dummy key 时 isAmapConfigured() 恒 false，
+    // 地图卡的「启用」用例根本不会挂载 AmapView（CI 干净构建必失败）。
+    // 用例内部一律 route stub 高德域名，不会真的请求外部。
+    env: { DEV_UI: '1', NEXT_PUBLIC_AMAP_JS_KEY: 'e2e-dummy-key', NEXT_PUBLIC_AMAP_SECURITY_CODE: 'e2e-dummy-sc' },
   },
 })

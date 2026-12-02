@@ -146,6 +146,9 @@ jobs:
       # E2E 只在本机跑，密钥只求可用；不要复用生产值
       JWT_SECRET: ci-e2e-secret-not-for-production
       SESSION_SECRET: ci-e2e-secret-not-for-production
+      # 地图卡/选点抽屉用例需要「已配置 key」的构建；用例内部 stub 高德域名，不触网。
+      NEXT_PUBLIC_AMAP_JS_KEY: e2e-dummy-key
+      NEXT_PUBLIC_AMAP_SECURITY_CODE: e2e-dummy-sc
       CI: 'true'
 
     steps:
@@ -179,6 +182,8 @@ jobs:
           tests/e2e/mobile-drawer.spec.ts
           tests/e2e/auth.spec.ts
           tests/e2e/session-expired.spec.ts
+          tests/e2e/map-card.spec.ts
+          tests/e2e/place-picker.spec.ts
 
       # 旅行圈公开 feed/详情的移动端门禁：route mock，不依赖数据库内容。
       # 覆盖 320/412px、0/24/32/44px 状态栏、虚拟列表、404 与 5xx。

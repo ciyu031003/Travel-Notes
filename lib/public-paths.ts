@@ -28,6 +28,9 @@ export const PUBLIC_PATHS = [
   '/api/forgot-password',
   '/api/register',
   '/api/version',
+  // 地图能力开关：只返回布尔（enabled/searchEnabled/regeoEnabled），不含任何密钥；
+  // 公开是为了 dev 预览台 / 未登录时也能安全降级（否则拿到登录页 HTML → JSON 解析失败）。
+  '/api/map/flags',
   '/api/health',
   // 客户端崩溃上报（D 新增，P1-25 配套；1.29.0 定名 client-error）：会话过期/未登录时
   // 也必须能上报，否则最需要诊断的崩溃场景恰好被中间件拦掉。仅放行精确路径，
