@@ -21,7 +21,10 @@ function applySecurityHeaders(response: NextResponse): NextResponse {
     "default-src 'self'",
     // 生产移除 'unsafe-eval'：React 19 / Next 15 / mermaid / katex 运行期均不需要 eval，
     // 保留会明显削弱 CSP 防线；开发模式 HMR（react-refresh）依赖 eval，仅开发保留。
-    isProd ? "script-src 'self' 'unsafe-inline'" : "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+    // 高德地图 JS API（P1 起）：脚本只从 webapi.amap.com 拉（实测唯一脚本域），按最小必要放行。
+    // 注意：瓦片/图片域（*.is.autonavi.com 等）受 img-src 约束，本行不放宽脚本执行面。
+    (isProd ? "script-src 'self' 'unsafe-inline'" : "script-src 'self' 'unsafe-inline' 'unsafe-eval'") +
+      " https://webapi.amap.com",
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: https: http:",
     "media-src 'self' blob: data: https:",
