@@ -22,6 +22,13 @@ COPY . .
 ENV JWT_SECRET=build-placeholder-not-for-runtime
 ENV SESSION_SECRET=build-placeholder-not-for-runtime
 
+# 地图 key 是 NEXT_PUBLIC_*：**构建期烘焙进客户端**，运行时改 .env 无效，必须重新 build。
+# compose 会把 .env 里的同名变量作为 build args 传进来（缺省为空 → 地图卡走离线降级）。
+ARG NEXT_PUBLIC_AMAP_JS_KEY=
+ARG NEXT_PUBLIC_AMAP_SECURITY_CODE=
+ENV NEXT_PUBLIC_AMAP_JS_KEY=$NEXT_PUBLIC_AMAP_JS_KEY
+ENV NEXT_PUBLIC_AMAP_SECURITY_CODE=$NEXT_PUBLIC_AMAP_SECURITY_CODE
+
 # 先生成 Prisma Client：deps 阶段 npm ci 时仓库里还没有 schema.prisma，postinstall 不会生成；
 # 而下面的门禁（typecheck/test）会 import @prisma/client 的类型与运行时，必须先有 .prisma/client。
 RUN npx prisma generate

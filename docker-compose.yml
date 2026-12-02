@@ -67,6 +67,11 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      # 地图 key 是构建期烘焙进客户端的 NEXT_PUBLIC_*：改 .env 后必须重新 build app。
+      # 不配置时留空 → 客户端 keyConfigured=false → 地图卡自动降级为离线示意图。
+      args:
+        NEXT_PUBLIC_AMAP_JS_KEY: ${NEXT_PUBLIC_AMAP_JS_KEY:-}
+        NEXT_PUBLIC_AMAP_SECURITY_CODE: ${NEXT_PUBLIC_AMAP_SECURITY_CODE:-}
     container_name: travel-notes-app
     restart: unless-stopped
     depends_on:
