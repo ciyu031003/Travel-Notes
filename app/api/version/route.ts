@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '动效升级：移植 6 个开源动效原语（倾斜/光斑/数字滚动/入场/堆叠/跑马灯）、移动端时间线改 3D 悬浮卡片滚动预览、我的空间 Bento 改版（记录/计划/相册，真实封面+天数）、修复时间线重复条目',
+    changelog: process.env.APP_CHANGELOG || '1.30.24：新增旅行地图（高德地图接入 P1/P2/P3）：旅行详情地图卡、地图选点与附近景点推荐、离线降级示意图；坐标统一 GCJ-02 并回填存量旅行地点',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,

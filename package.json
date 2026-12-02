@@ -1,6 +1,6 @@
 {
   "name": "travel-notes",
-  "version": "1.30.23",
+  "version": "1.30.24",
   "private": true,
   "scripts": {
     "dev": "next dev",
