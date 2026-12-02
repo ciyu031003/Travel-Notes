@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.24：新增旅行地图（高德地图接入 P1/P2/P3）：旅行详情地图卡、地图选点与附近景点推荐、离线降级示意图；坐标统一 GCJ-02 并回填存量旅行地点',
+    changelog: process.env.APP_CHANGELOG || '1.30.25：地图 UI 巡检修复——地图卡实时/离线两态同构（高度不再跳变）、离线足迹示意图重绘（光环点位+地点名）、状态文案改用户语言；选点抽屉加深遮罩、新增常用目的地快捷入口；新建旅行「地图选点」入口与页面语言统一。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
