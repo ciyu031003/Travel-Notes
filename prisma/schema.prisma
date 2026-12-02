@@ -468,6 +468,10 @@ model Travel {
   content      String?      @db.Text
   tags         String?      @db.Text
   location     String?      @db.VarChar(255)
+  /// 旅行地点坐标（**GCJ-02**，高德唯一口径）：P1.5 存量回填写入，P2 选点写回。
+  /// 可空：未填地点或回填失败时保持 NULL，地图卡按 location 文本走本地城市表兜底。
+  locationLat  Float?
+  locationLng  Float?
   cover        String?      @db.VarChar(500)
   startDate    DateTime?    @db.Timestamp(3)
   endDate      DateTime?    @db.Timestamp(3)
