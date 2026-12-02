@@ -588,17 +588,18 @@ export default function TravelComposerForm({
                 地图选点（P2）：本地城市 0 配额 + 高德实时检索（服务端代理）。
                 选中后只回填 location 文本；坐标落库需要同时改 draft/write/同步链路（P2b）。
               */}
-              <div className="mt-2 flex items-center gap-2">
+              <div className="mt-1.5 flex items-center justify-end">
                 <button
                   type="button"
                   onClick={() => {
                     setLocFocus(false)
                     setPickerOpen(true)
                   }}
-                  className="m-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"
+                  className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-[13px] font-semibold text-[var(--m-accent-strong)] transition-colors hover:bg-[var(--m-tone-accent-bg)]"
                 >
                   <Icon icon={MapPin} size="sm" />
-                  在地图上选地点
+                  地图选点
+                  <span aria-hidden="true">›</span>
                 </button>
               </div>
 

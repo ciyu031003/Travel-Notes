@@ -101,6 +101,16 @@ export default function PlacePickerSheet({
 
   const local = useMemo(() => localPlaces(query), [query])
 
+  /** 空查询时的常用目的地（0 配额，来自本地城市表） */
+  const quickCities = useMemo(() => {
+    const names = ['北京', '上海', '大理', '厦门', '青岛', '成都', '杭州', '西安']
+    const all = getAllCities()
+    return names
+      .map((name) => all.find((city) => city.name === name))
+      .filter((city): city is NonNullable<typeof city> => Boolean(city))
+      .slice(0, 6)
+  }, [])
+
   const runRemoteSearch = useCallback(
     async (text: string) => {
       const q = text.trim()
@@ -122,7 +132,7 @@ export default function PlacePickerSheet({
         if (seq !== requestSeqRef.current) return
         if (!res.ok || data?.degraded) {
           setRemote([])
-          setNotice(data?.reason || '在线检索暂不可用，可先用本地城市')
+          setNotice('在线检索暂不可用，可先用本地城市（离线可用）')
           return
         }
         recordMonthlyUsage('search', 1)
@@ -131,7 +141,7 @@ export default function PlacePickerSheet({
       } catch {
         if (seq === requestSeqRef.current) {
           setRemote([])
-          setNotice('网络不可用，可先用本地城市')
+          setNotice('网络不可用，可先用本地城市（离线可用）')
         }
       } finally {
         if (seq === requestSeqRef.current) setLoading(false)
@@ -220,8 +230,8 @@ export default function PlacePickerSheet({
   )
 
   return (
-    <BottomSheet open={open} onClose={onClose} title={title}>
-      <div className="space-y-3 pb-2">
+    <BottomSheet open={open} onClose={onClose} title={title} scrim="strong">
+      <div className="space-y-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
         <label className="relative block">
           <span className="sr-only">搜索地点</span>
           <Icon icon={Search} size="sm" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--m-muted)]" />
@@ -235,6 +245,25 @@ export default function PlacePickerSheet({
         </label>
 
         {notice && <p role="status" className="text-[13px] leading-[18px] text-[var(--m-muted)]">{notice}</p>}
+
+        {query.trim().length === 0 && quickCities.length > 0 && (
+          <section data-testid="quick-cities">
+            <p className="mb-1.5 text-[13px] font-semibold text-[var(--m-muted)]">常用目的地</p>
+            {/* 单行横向滚动：竖排换行会在矮屏/键盘弹出时被裁掉半行（UI 巡检发现） */}
+            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
+              {quickCities.map((city) => (
+                <button
+                  key={'quick-' + city.id}
+                  type="button"
+                  onClick={() => setQuery(city.name)}
+                  className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--m-line)] px-3 text-[13px] font-medium text-[var(--m-text)]"
+                >
+                  {city.name}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {local.length > 0 && (
           <section>

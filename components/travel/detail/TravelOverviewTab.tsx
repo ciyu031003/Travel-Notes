@@ -120,8 +120,8 @@ export default function TravelOverviewTab({
         </div>
       )}
 
-      {/* 旅行地图（P1）：有 key 走实时地图，无 key/离线自动降级为地点信息卡 */}
-      <TripMapCard location={travel.location} title={travel.title ? travel.title + ' · 地图' : undefined} />
+      {/* 足迹地图（P1/P3）：有 key 走实时地图，无 key/离线自动降级为离线示意图 */}
+      <TripMapCard location={travel.location} />
 
       {/* 相册横滑 */}
       {photos.length > 0 && (

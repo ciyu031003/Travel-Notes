@@ -19,6 +19,18 @@ async function stubFlags(page: Page, searchEnabled: boolean) {
 }
 
 test.describe('地点选择抽屉', () => {
+  test('空查询时给常用目的地快捷入口（0 配额）', async ({ page }) => {
+    await stubFlags(page, false)
+    await page.goto('/dev/ui/place-picker')
+    await page.getByRole('button', { name: '打开地点选择' }).click()
+    const dialog = page.getByRole('dialog')
+    const quick = page.getByTestId('quick-cities')
+    await expect(quick).toBeVisible()
+    await quick.getByRole('button', { name: '大理' }).click()
+    await expect(dialog.getByText('本地城市（离线可用）')).toBeVisible()
+    await expect(dialog.getByRole('button', { name: /^大理/ }).first()).toBeVisible()
+  })
+
   test('检索关闭时只出本地城市，且不请求 /api/map/search', async ({ page }) => {
     let searched = false
     await stubFlags(page, false)
@@ -106,7 +118,7 @@ test.describe('地点选择抽屉', () => {
     await page.getByRole('button', { name: '打开地点选择' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.getByRole('textbox').fill('青岛')
-    await expect(dialog.getByText('在线检索暂不可用')).toBeVisible()
+    await expect(dialog.getByText('在线检索暂不可用', { exact: false })).toBeVisible()
     await dialog.getByRole('button', { name: /^青岛/ }).first().click()
     await expect(page.getByTestId('picked-place')).toContainText('"source": "city"')
   })

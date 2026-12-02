@@ -392,8 +392,8 @@ export default function TravelDetailShell({ slugProp }: { slugProp?: string }) {
               )}
             </div>
 
-            {/* 旅行地图（P1，legacy 旧文章分支同样要有）：无 key/离线自动降级为地点信息卡 */}
-            <TripMapCard location={detailLocation} title={detailTitle ? detailTitle + ' · 地图' : undefined} className="mt-4" />
+            {/* 足迹地图（P1/P3，legacy 旧文章分支同样要有）：无 key/离线自动降级为离线示意图 */}
+            <TripMapCard location={detailLocation} className="mt-4" />
 
             {videos.length > 0 && (
               <div className="mt-4">
@@ -478,11 +478,11 @@ export default function TravelDetailShell({ slugProp }: { slugProp?: string }) {
           </div>
         )}
 
-        {/* 旅行地图（P1）：桌面在正文前给一张地图卡；无 key/离线自动降级为地点信息卡 */}
+        {/* 足迹地图（P1/P3）：桌面在正文前给一张地图卡；无 key/离线自动降级为离线示意图 */}
         {detailLocation && (
           <div className="container-custom mt-6">
             <div className="mx-auto max-w-3xl">
-              <TripMapCard location={detailLocation} title={detailTitle ? detailTitle + ' · 地图' : undefined} />
+              <TripMapCard location={detailLocation} />
             </div>
           </div>
         )}

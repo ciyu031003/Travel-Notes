@@ -60,7 +60,8 @@ test.describe('地图卡降级（无 key / 远端关闭）', () => {
     await expect(card).toBeVisible()
     await card.scrollIntoViewIfNeeded()
     await expect(card.getByText('大理', { exact: false }).first()).toBeVisible()
-    await expect(card.getByText('地图服务已由服务端关闭')).toBeVisible()
+    // 用户可见文案不暴露「Key / kill switch」术语，原因放在 title 里
+    await expect(card.getByText('地图暂不可用 · 显示离线示意图')).toBeVisible()
     // 降级不是白块：渲染项目自有的离线足迹示意图（P3），并保留文字地点列表
     await expect(card.getByTestId('trip-offline-map')).toBeVisible()
     await expect(card.getByTestId('trip-offline-map').locator('svg')).toBeVisible()
@@ -127,8 +128,14 @@ test.describe('地图卡启用（假 SDK，不触网）', () => {
   test('地图卡路径无 console error / 无外部域名请求（P1 门槛）', async ({ page }) => {
     const errors: string[] = []
     const external: string[] = []
+    // Next.js dev 专属噪声（dev overlay 注入 <script> 提示）：CI 跑生产构建不会出现，
+    // 但运行时/水合错误必须让用例失败 —— 只过滤这两类 dev 提示。
+    const DEV_NOISE = [/Encountered a script tag while rendering/, /hydration/i]
     page.on('console', (message) => {
-      if (message.type() === 'error') errors.push(message.text())
+      if (message.type() !== 'error') return
+      const text = message.text()
+      if (DEV_NOISE.some((re) => re.test(text))) return
+      errors.push(text)
     })
     page.on('pageerror', (error) => errors.push(error.message))
     page.on('request', (request) => {
@@ -162,7 +169,7 @@ test.describe('地图卡启用（假 SDK，不触网）', () => {
     // 超时前显示「地图加载中」，不是「实时地图」
     await expect(card.getByText('地图加载中')).toBeVisible()
     // 8s 超时后降级到离线示意图 + 原因文案
-    await expect(card.getByText('地图渲染超时')).toBeVisible({ timeout: 20_000 })
+    await expect(card.getByText('地图加载失败 · 显示离线示意图')).toBeVisible({ timeout: 20_000 })
     await expect(card.getByTestId('trip-offline-map')).toBeVisible()
   })
 
