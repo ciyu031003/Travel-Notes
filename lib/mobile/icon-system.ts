@@ -99,6 +99,7 @@ import {
   Lock,
   Delete,
   Menu,
+  Search,
   Orbit,
   Rocket,
   X,
@@ -422,6 +423,8 @@ export {
   Sparkles,
   CalendarDays,
   MountainSnow,
+  // 地图检索（P2 地点选择抽屉）
+  Search,
   // 后台设置页（P2-32）
   Mail,
   Save,

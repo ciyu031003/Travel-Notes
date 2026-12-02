@@ -1,0 +1,208 @@
+/**
+ * 高德 Web 服务（REST）客户端 —— **只允许服务端调用**
+ * ============================================================================
+ * 方案 v2 §3 D2：检索/逆地理一律走自有服务端代理，理由：
+ *  · Web 服务 Key 永不出服务端（前端只拿到裁剪后的结果）；
+ *  · 配额集中计数 + 按用户限流 + 超限统一降级；
+ *  · 将来换供应商只改这一层。
+ *
+ * 合规要点（协议 3.5）：
+ *  · **不做任何落盘缓存**（不写 DB / 不写文件）；
+ *  · 只做「请求转发 + 字段裁剪」，返回给前端的字段严格限于展示必需；
+ *  · 不返回 amap 原始响应（避免把 POI 明细/评分等非必要数据泄露到客户端）。
+ */
+
+export interface AmapPoi {
+  id: string
+  name: string
+  address?: string
+  lat: number
+  lng: number
+  distance?: number
+  city?: string
+  district?: string
+  type?: string
+}
+
+export class AmapWebError extends Error {
+  readonly code: string
+  readonly httpStatus: number
+  constructor(code: string, message: string, httpStatus = 502) {
+    super(message)
+    this.name = 'AmapWebError'
+    this.code = code
+    this.httpStatus = httpStatus
+  }
+}
+
+const BASE = 'https://restapi.amap.com/v3'
+const TIMEOUT_MS = 6000
+
+export function readAmapWebKey(): string {
+  const raw = process.env.AMAP_WEB_KEY
+  return typeof raw === 'string' ? raw.trim() : ''
+}
+
+export function isAmapWebEnabled(): boolean {
+  return process.env.AMAP_MAP_ENABLED !== '0' && readAmapWebKey().length > 0
+}
+
+interface RawPoi {
+  id?: string
+  name?: string
+  address?: string | string[]
+  location?: string
+  distance?: string
+  cityname?: string
+  adname?: string
+  type?: string
+}
+
+interface RawSearchResponse {
+  status?: string
+  info?: string
+  infocode?: string
+  pois?: RawPoi[]
+}
+
+function normalizeAddress(address: string | string[] | undefined): string | undefined {
+  if (Array.isArray(address)) return address.filter(Boolean).join('') || undefined
+  return address && address !== '[]' ? address : undefined
+}
+
+/** 高德 location 字段是 'lng,lat' 字符串；解析失败返回 null（丢弃该条，不猜） */
+function parseLocation(location: string | undefined): { lat: number; lng: number } | null {
+  if (!location) return null
+  const [lngRaw, latRaw] = location.split(',')
+  const lng = Number(lngRaw)
+  const lat = Number(latRaw)
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null
+  return { lat, lng }
+}
+
+/** 把高德原始 POI 裁剪成前端展示所需字段（丢弃评分/图片/营业时间等） */
+function shapePoi(poi: RawPoi): AmapPoi | null {
+  const point = parseLocation(poi.location)
+  if (!point || !poi.name) return null
+  return {
+    id: poi.id || point.lng + ',' + point.lat + ',' + poi.name,
+    name: poi.name,
+    address: normalizeAddress(poi.address),
+    lat: point.lat,
+    lng: point.lng,
+    distance: poi.distance ? Number(poi.distance) : undefined,
+    city: poi.cityname,
+    district: poi.adname,
+    type: poi.type,
+  }
+}
+
+async function requestJson(path: string, params: Record<string, string>, key: string): Promise<RawSearchResponse> {
+  const url = new URL(BASE + path)
+  url.searchParams.set('key', key)
+  for (const [k, v] of Object.entries(params)) {
+    if (v) url.searchParams.set(k, v)
+  }
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  try {
+    const res = await fetch(url.toString(), { signal: controller.signal, cache: 'no-store' })
+    if (!res.ok) throw new AmapWebError('UPSTREAM_HTTP', '高德服务返回 ' + res.status)
+    return (await res.json()) as RawSearchResponse
+  } catch (error) {
+    if (error instanceof AmapWebError) throw error
+    throw new AmapWebError('UPSTREAM_TIMEOUT', '高德服务请求超时或网络错误')
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+function assertOk(data: RawSearchResponse): void {
+  if (data.status === '1') return
+  // 常见：INVALID_USER_KEY / DAILY_QUERY_OVER_LIMIT / INVALID_USER_SCODE
+  const code = data.infocode || 'UPSTREAM_ERROR'
+  throw new AmapWebError(code, data.info || '高德服务返回错误')
+}
+
+export interface SearchPlacesParams {
+  /** 关键字搜索（至少 2 个字） */
+  keywords?: string
+  /** 城市名（可选，提升相关性） */
+  city?: string
+  /** 周边搜索的中心点（与 keywords 二选一，优先周边） */
+  center?: { lat: number; lng: number }
+  radius?: number
+  /** POI 分类，默认 110000（风景名胜） */
+  types?: string
+  limit?: number
+}
+
+/** 检索地点：有 center 走周边搜索，否则走关键字搜索；结果已裁剪、无缓存 */
+export async function searchPlaces(params: SearchPlacesParams): Promise<AmapPoi[]> {
+  const key = readAmapWebKey()
+  if (!key) throw new AmapWebError('NO_KEY', '尚未配置高德 Web 服务 Key', 503)
+
+  const limit = Math.min(25, Math.max(1, params.limit || 10))
+  const common = { offset: String(limit), page: '1', extensions: 'base' }
+
+  const data = params.center
+    ? await requestJson('/place/around', {
+        ...common,
+        location: params.center.lng + ',' + params.center.lat,
+        radius: String(Math.min(50000, Math.max(200, params.radius || 3000))),
+        types: params.types || '110000',
+      }, key)
+    : await requestJson('/place/text', {
+        ...common,
+        keywords: (params.keywords || '').trim(),
+        ...(params.city ? { city: params.city } : {}),
+      }, key)
+
+  assertOk(data)
+  const pois = Array.isArray(data.pois) ? data.pois : []
+  return pois.map(shapePoi).filter((poi): poi is AmapPoi => poi !== null)
+}
+
+export interface ReverseGeocodeResult {
+  formattedAddress?: string
+  province?: string
+  city?: string
+  district?: string
+}
+
+/** 逆地理：坐标 → 地址（一次调用，无缓存） */
+export async function reverseGeocode(point: { lat: number; lng: number }): Promise<ReverseGeocodeResult> {
+  const key = readAmapWebKey()
+  if (!key) throw new AmapWebError('NO_KEY', '尚未配置高德 Web 服务 Key', 503)
+
+  const url = new URL(BASE + '/geocode/regeo')
+  url.searchParams.set('key', key)
+  url.searchParams.set('location', point.lng + ',' + point.lat)
+  url.searchParams.set('extensions', 'base')
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  try {
+    const res = await fetch(url.toString(), { signal: controller.signal, cache: 'no-store' })
+    if (!res.ok) throw new AmapWebError('UPSTREAM_HTTP', '高德服务返回 ' + res.status)
+    const data = (await res.json()) as {
+      status?: string
+      info?: string
+      infocode?: string
+      regeocode?: { formatted_address?: string; addressComponent?: { province?: string; city?: string; district?: string } }
+    }
+    assertOk(data as RawSearchResponse)
+    const component = data.regeocode?.addressComponent
+    return {
+      formattedAddress: data.regeocode?.formatted_address,
+      province: component?.province,
+      city: component?.city || component?.province,
+      district: component?.district,
+    }
+  } catch (error) {
+    if (error instanceof AmapWebError) throw error
+    throw new AmapWebError('UPSTREAM_TIMEOUT', '高德服务请求超时或网络错误')
+  } finally {
+    clearTimeout(timer)
+  }
+}

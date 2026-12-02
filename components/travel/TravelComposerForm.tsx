@@ -12,6 +12,7 @@ import { useKeyboardInset } from '@/hooks/use-keyboard-inset'
 import DateRangePicker from './DateRangePicker'
 import { apiUrl } from '@/lib/api-base'
 import { useTravelDraft } from '@/hooks/use-travel-draft'
+import PlacePickerSheet from '@/components/map/PlacePickerSheet'
 import {
   COMMON_RELATIONS,
   MAX_COMPANIONS,
@@ -133,6 +134,8 @@ export default function TravelComposerForm({
   const [showPicker, setShowPicker] = useState(false)
   const [showMore, setShowMore] = useState(false)
   const [locFocus, setLocFocus] = useState(false)
+  /** 地图选点抽屉（P2）：选中后回填 location 文本；坐标落库属 P2b */
+  const [pickerOpen, setPickerOpen] = useState(false)
   /** 联想里键盘高亮的那一项（↑↓ 移动，Enter 选中） */
   const [locActive, setLocActive] = useState(0)
   /** 刚选中城市/日期时的一次性光环（640ms 后自动回收，不进入持久状态） */
@@ -579,6 +582,24 @@ export default function TravelComposerForm({
                     <Icon icon={X} size="sm" />
                   </button>
                 )}
+              </div>
+
+              {/*
+                地图选点（P2）：本地城市 0 配额 + 高德实时检索（服务端代理）。
+                选中后只回填 location 文本；坐标落库需要同时改 draft/write/同步链路（P2b）。
+              */}
+              <div className="mt-2 flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocFocus(false)
+                    setPickerOpen(true)
+                  }}
+                  className="m-btn-secondary inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold"
+                >
+                  <Icon icon={MapPin} size="sm" />
+                  在地图上选地点
+                </button>
               </div>
 
               {/* 联想：用既有城市库（与画册 findCityByName 同一份数据） */}
@@ -1170,6 +1191,15 @@ export default function TravelComposerForm({
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* 地图选点抽屉：保持挂载（用 open 控制），选中回填 location 文本 */}
+      <PlacePickerSheet
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        initialQuery={draft.location}
+        cityHint={draft.location || undefined}
+        onSelect={(place) => patch({ location: place.name })}
+      />
 
       {/* 保持挂载（用 open 控制）：BottomSheet 的退场弹簧动画需要组件在场 */}
       <DateRangePicker
