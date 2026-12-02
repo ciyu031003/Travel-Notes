@@ -3,6 +3,7 @@
 import dynamicImport from 'next/dynamic'
 import ErrorBoundary from '@/components/ErrorBoundary'
 import type { AlbumCity } from '@/hooks/use-album-data'
+import type { AlbumModeKey } from '@/lib/album-modes'
 
 // WebGL/Three 渲染器继续按需加载（与拆分前一致：ssr:false）
 const GalaxyAlbumScene = dynamicImport(() => import('@/components/album/space/GalaxyAlbumScene'), { ssr: false })
@@ -20,12 +21,16 @@ export interface SpaceChatPhoto {
 /**
  * 银河模式：360° 全景唱片空间 + 照片留言覆盖层（P2-32 拆分自 album 页）。
  * 留言页叠在场景上方（不重建场景），两者各自包 ErrorBoundary。
+ *
+ * M2（2026-12-02）：新增 onSelectMode（画册/像素/银河 三模式直切，来源
+ * lib/album-modes）；onTogglePixel 保留兼容旧调用方。
  */
 export default function AlbumSpaceMode({
   cities,
   chatPhoto,
   view,
   onTogglePixel,
+  onSelectMode,
   onOpenChat,
   onCloseChat,
   onWebGLFail,
@@ -35,6 +40,8 @@ export default function AlbumSpaceMode({
   chatPhoto: SpaceChatPhoto | null
   view: 'gallery' | 'chat'
   onTogglePixel: () => void
+  /** 三模式直接切换（画册 / 像素 / 银河）；页面未传时银河 HUD 回退到旧入口 */
+  onSelectMode?: (mode: AlbumModeKey) => void
   onOpenChat: (photo: SpaceChatPhoto) => void
   onCloseChat: () => void
   onWebGLFail: () => void
@@ -48,6 +55,7 @@ export default function AlbumSpaceMode({
         <GalaxyAlbumScene
           cities={cities}
           onTogglePixel={onTogglePixel}
+          onSelectMode={onSelectMode}
           onOpenChat={onOpenChat}
           onWebGLFail={onWebGLFail}
           onExitMode={onExitMode}

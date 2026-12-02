@@ -16,6 +16,7 @@ import AlbumWallBoot, { AlbumWallError } from '@/components/web/album/AlbumWallB
 import { useDesktopViewport } from '@/components/web/album/useDesktopViewport'
 import { useAlbumData } from '@/hooks/use-album-data'
 import { formatDotDate } from '@/lib/modules/album/presentation'
+import { readAlbumViewDeepLink } from '@/lib/album-deep-link'
 import { isNativePlatform } from '@/lib/modules/offline/platform'
 
 /**
@@ -86,16 +87,26 @@ const WebAlbumWall = dynamicImport(() => import('@/components/web/album/WebAlbum
  * - 5 个重型渲染器继续 dynamic({ssr:false}) + ErrorBoundary 包裹；
  * - 模式切换写 localStorage、WebGL 失败降级到 pixel。
  *
- * 体验层（2026-11-28 · U3）：三种模式（画册 / 像素 / 银河）之间的切换不再硬切，
- * 而是「交叉淡入 + 极轻微缩放」的整屏场景过渡（motion AnimatePresence mode="wait"，
- * 只动 opacity/scale，退出 140ms、进入 220ms，且 reduce-motion 时只留淡入淡出）。
+ * 体验层（2026-12-02 修订）：三种模式（画册 / 像素 / 银河）之间的切换是「整屏交叉淡入」
+ * （motion AnimatePresence mode="wait"，只动 opacity，进入 240ms / 退出 160ms）。
+ *
+ * ⚠️ 为什么**不再**做 scale / translate 的整屏位移：动画写入的 transform（以及此前
+ * .album-mode-scene 上常驻的 will-change: transform）会让这一层成为 fixed 后代的包含块，
+ * 于是像素页里的全屏浮层（旅行档案、星图、照片查看器）不再是「相对视口」——
+ * 实测档案面板 rect.h=1193 而视口只有 844，安全区/滚动全部错位（真机反馈「档案顶栏点不到、
+ * 内容不能滑」的根因之一）。场景容器现在只做 opacity 过渡，浮层改为 portal 到 body。
  * 场景切换时**保留当前位置**：
  *   · 画册：记住"上次读到哪一屏"（BookReader 上报），回到画册模式自动续读；
  *   · 像素 / 银河：选中的城市（selectedCity）与照片浏览下标（viewerIndex）本来就存在本页面，
  *     不随模式卸载而丢失。
  */
 export default function AlbumPage() {
-  // SSR 与客户端首帧必须一致（默认画册模式），挂载后再读本地偏好，避免 hydration mismatch
+  /**
+   * 首屏固定「旅行画册」（book）——相册模块的首页是画册目录，不是像素/银河。
+   * 2026-12-02 真机反馈：输入纪念日解锁后直接落进像素页，用户找不到画册首页。
+   * 因此不再从 localStorage 恢复上次模式（像素/银河是「进去看一看」的目的地，
+   * 每次由用户在当前会话里显式选择），SSR 与客户端首帧也就天然一致，无 hydration 风险。
+   */
   const [viewMode, setViewMode] = useState<AlbumViewMode>('book')
   /** 桌面视口（≥1024px）：决定相册页渲染 Web 版画册墙还是原有移动端旅行画册 */
   const isDesktop = useDesktopViewport()
@@ -124,25 +135,35 @@ export default function AlbumPage() {
   const [viewerIndex, setViewerIndex] = useState<number | null>(null)
   // 深链直达：/album?book=<bookKey>（首页画册目录 → 直开某城市画册）
   const [initialBookKey, setInitialBookKey] = useState<string | null>(null)
+  /**
+   * 深链（2026-12-02 · 遗留点 P2-7「相册深链未支持」）：
+   *   /album?mode=pixel|space|book  直开某个模式
+   *   /album?city=大理 或 ?city=<postSlug>  像素模式 + 选中该城市
+   *   /album?city=大理&archive=1     再直接打开该城市的旅行档案（空间相册一键跳到某次旅行的档案）
+   * 只读一次（与 ?book= 同一约定）；不带参数时仍是「画册」首页。
+   */
+  const [deepLink, setDeepLink] = useState<{ city?: string; archive?: boolean } | null>(null)
+  const deepLinkAppliedRef = useRef(false)
   useEffect(() => {
-    try {
-      const book = new URLSearchParams(window.location.search).get('book')
-      if (book) setInitialBookKey(book)
-    } catch {
-      // 忽略
-    }
+    const link = readAlbumViewDeepLink(window.location.search)
+    if (link.bookKey) setInitialBookKey(link.bookKey)
+    if (link.mode) setViewMode(link.mode)
+    else if (link.city || link.archive) setViewMode('pixel')
+    if (link.city || link.archive) setDeepLink({ city: link.city ?? undefined, archive: link.archive })
   }, [])
 
+  /** 深链目标城市落地：等 cities 到位后按名字/ slug 命中，选中并可选直接开档案（只跑一次） */
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem('album-view-mode')
-      // 银河模式初始化较重，不做「用户上次选择」恢复，避免再次成为相册默认首页。
-      if (saved === 'pixel') setViewMode('pixel')
-      else if (saved === 'space') localStorage.removeItem('album-view-mode')
-    } catch {
-      // 忽略
-    }
-  }, [])
+    if (!deepLink || deepLinkAppliedRef.current) return
+    if (cities.length === 0) return
+    deepLinkAppliedRef.current = true
+    const target = deepLink.city
+      ? cities.find((c) => c.name === deepLink.city || c.postSlug === deepLink.city)
+      : cities[0]
+    if (!target) return
+    setSelectedCity(target)
+    if (deepLink.archive) setShowArchive(true)
+  }, [cities, deepLink, setSelectedCity])
 
   /**
    * 画册续读锚点（U3）：BookReader 每次翻页上报「哪本书 / 第几屏」。
@@ -158,21 +179,22 @@ export default function AlbumPage() {
 
   const changeMode = useCallback((next: AlbumViewMode) => {
     setViewMode(next)
-    try {
-      localStorage.setItem('album-view-mode', next)
-    } catch {
-      // 忽略
-    }
   }, [])
 
   const toggleViewMode = useCallback(() => {
     changeMode(viewMode === 'space' ? 'pixel' : 'space')
   }, [changeMode, viewMode])
 
+  /**
+   * 解锁成功（输入纪念日）→ 回「画册」首页，不再直接落进像素页。
+   * reload() 仍要跑：画册之外的模式（像素/银河）需要 /api/album 数据，
+   * 用户随后点「像素 / 银河」时数据已经在手，不再等一次往返。
+   */
   const handleUnlockSuccess = useCallback(() => {
     setShowUnlockModal(false)
+    changeMode('book')
     reload()
-  }, [reload])
+  }, [changeMode, reload])
 
   // 星图点选城市 -> 打开该城市旅行档案
   const handleStarMapSelect = useCallback(
@@ -280,6 +302,7 @@ export default function AlbumPage() {
         chatPhoto={chatPhoto}
         view={view}
         onTogglePixel={toggleViewMode}
+        onSelectMode={changeMode}
         onOpenChat={(photo) => {
           setChatPhoto(photo)
           setView('chat')
@@ -300,21 +323,18 @@ export default function AlbumPage() {
         {/* 像素木屋桌面背景 */}
         <PixelDeskBackground />
 
-        {/* 移动端新建相册入口（原生壳，模块内管理入口；Web 走后台 /admin/albums） */}
-        {isNativePlatform() && isUnlocked && (
-          <div className="fixed right-3 top-16 z-[120]">
-            <AlbumComposer onCreated={refresh} />
-          </div>
-        )}
-
         <AlbumHeader
           viewMode={viewMode}
           onSelectMode={changeMode}
-          onToggleViewMode={toggleViewMode}
           onOpenStarMap={() => setShowStarMap(true)}
+          /* 新建相册（原生壳；Web 走后台 /admin/albums）作为顶栏内正常按钮参与排布，
+             不再用 fixed 挂在顶栏外侧 —— 真机上后者会压住星图/更多两枚按钮。 */
+          composerSlot={
+            isNativePlatform() && isUnlocked ? <AlbumComposer onCreated={refresh} /> : undefined
+          }
         />
 
-        <div className="relative z-10 pt-4 pb-[max(48px,env(safe-area-inset-bottom))] min-h-dvh md:pb-12">
+        <div className="album-scene-content-enter relative z-10 pt-4 pb-[max(48px,env(safe-area-inset-bottom))] min-h-dvh md:pb-12">
           {/* 相册封面横幅 */}
           <AlbumCoverBanner cityCount={cities.length} photoCount={totalPhotos} />
 
@@ -337,8 +357,16 @@ export default function AlbumPage() {
             </main>
           </div>
 
-          {/* 纪念相册：后台 Album 实体（Stage 1.3 合并进前台唯一入口） */}
-          {albums.length > 0 && <AlbumGalleryGrid albums={albums} onRefresh={refresh} />}
+          {/* 纪念相册：后台 Album 实体（Stage 1.3 合并进前台唯一入口）。
+              2026-12-02：始终渲染 —— 0 册时也要能看到「新建相册」入口（此前整块不渲染，
+              新建入口只剩顶栏那颗被悬浮件盖住的按钮）。 */}
+          <AlbumGalleryGrid
+            albums={albums}
+            onRefresh={refresh}
+            action={
+              isNativePlatform() && isUnlocked ? <AlbumComposer onCreated={refresh} variant="pill" /> : undefined
+            }
+          />
 
           {/* 旅行档案视图（Stage 1.4） */}
           {showArchive && selectedCity && (
@@ -347,6 +375,8 @@ export default function AlbumPage() {
                 name: selectedCity.name,
                 province: selectedCity.province,
                 images: selectedCity.images,
+                /* 分日数据（DAY 01/02/03）——档案按天分组渲染，缺了就退化成单天 */
+                days: selectedCity.days,
                 date: formatDotDate(selectedCity.date),
               }}
               onClose={() => setShowArchive(false)}
@@ -386,14 +416,12 @@ export default function AlbumPage() {
       <motion.div
         key={sceneKey}
         className="album-mode-scene"
-        initial={isModeScene ? { opacity: 0, scale: reduceMotion ? 1 : 0.992 } : false}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={isModeScene ? { opacity: 0, scale: reduceMotion ? 1 : 0.994 } : { opacity: 0 }}
-        transition={
-          isModeScene
-            ? { duration: reduceMotion ? 0.14 : 0.22, ease: [0.22, 1, 0.36, 1] }
-            : { duration: 0 }
-        }
+        /* 只动 opacity：任何 transform/will-change 都会把这一层变成 fixed 后代的包含块，
+           像素页的全屏浮层（档案/星图/查看器）就会丢失「相对视口」语义。 */
+        initial={isModeScene ? { opacity: 0 } : false}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: reduceMotion ? 0.12 : isModeScene ? 0.2 : 0, ease: [0.22, 1, 0.36, 1] }}
       >
         {sceneNode}
       </motion.div>

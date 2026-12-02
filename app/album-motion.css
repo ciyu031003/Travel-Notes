@@ -592,11 +592,45 @@
 
 .album-mode-scene {
   min-height: 100dvh;
-  /* 动画期间只提升合成层，不触发重排 */
-  will-change: opacity, transform;
+  /*
+   * ⚠️ 这里**不允许**写 will-change: transform（或任何 transform/filter/contain）：
+   * 那会让这一层成为 fixed 后代的包含块，像素页里的全屏浮层（旅行档案 / 星图 /
+   * 照片查看器）就不再相对视口定位 —— 实测档案面板高度变成 1193（视口 844），
+   * 安全区与滚动全部错位，真机表现为「档案顶栏点不到、内容滑不动」。
+   * 场景过渡现在只动 opacity（见 app/album/page.tsx），不需要常驻合成层提示。
+   */
 }
 .album-mode-scene--settled {
   will-change: auto;
+}
+
+/* 场景内容入场：像素页主体在交叉淡入之后再轻轻抬一下（8px），
+   只动 transform/opacity；reduce-motion 时完全不做。 */
+@media (prefers-reduced-motion: no-preference) {
+  /*
+   * ⚠️ 不能用 animation-fill-mode: both/forwards：结束帧的 translate3d(0,0,0) 会让这个
+   * 容器**永久**保留 transform，从而成为所有 fixed 后代的包含块 —— 全屏浮层（旅行档案 /
+   * 星图 / 照片查看器）的 fixed 定位会相对它而不是视口（实测面板高 1268 而视口 844，
+   * 顶栏/底部按钮跑到屏幕外）。这里不加 fill-mode：动画结束即回到无 transform 的常态。
+   */
+  .album-scene-content-enter {
+    animation: album-scene-content-in 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+@keyframes album-scene-content-in {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .album-scene-content-enter {
+    animation: none;
+  }
 }
 
 /* ==========================================================================
@@ -748,4 +782,3 @@
     display: none;
   }
 }
-

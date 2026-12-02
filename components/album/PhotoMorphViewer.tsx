@@ -1,7 +1,8 @@
 'use client'
 
-import { useCallback, useMemo, useState, useRef } from 'react'
-import { X, MessageCircle, MapPin } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { X, MessageCircle, MapPin } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
 import MorphSlider from './morphslider/MorphSlider'
 import { useModalLayer } from '@/hooks/use-modal-layer'
@@ -20,6 +21,15 @@ interface PhotoMorphViewerProps {
  * - 打开时自动"连锁"到同一个城市的所有图片（images = 该城市的全部照片）
  * - 保留留言入口：点击"留言"携带当前照片进入现有聊天视图
  * - 顶部关闭 / 底部计数 + 城市标识 + 留言按钮
+ *
+ * 2026-12-02 真机层级/几何修复（与旅行档案同源，详见 archive/ArchiveOverlayShell.tsx）
+ * ----------------------------------------------------------------------------
+ * 此前是 `fixed inset-0 z-[100]`，但渲染在像素页 `relative z-10` 堆叠上下文里、
+ * 且祖先动画残留 transform 成为 fixed 包含块：实测面板 rect h=1268（视口 844），
+ * 顶部关闭键靠「浮层整体被推到页头下方」侥幸可点，但底部「给这张照片留言」
+ * 落在视口外约 500px，真机根本够不到。现在 createPortal 到 body（z-145），
+ * fixed 重新相对视口定位；顶部关闭键 / 底部操作条分别让开系统状态栏与底部
+ * 安全区（`m-safe-inset-top-10` / `env(safe-area-inset-bottom)`）。
  */
 export default function PhotoMorphViewer({
   images,
@@ -31,9 +41,15 @@ export default function PhotoMorphViewer({
   const [current, setCurrent] = useState(initialIndex)
 
   // P2-B2：统一弹层基座（焦点圈定/恢复、背景 inert、滚动锁、ESC/返回键）
+  // portal 到 body 需要等客户端挂载（本组件是 dynamic ssr:false，但保持与
+  // BottomSheet 相同的 mounted 约定，避免首次渲染时 document 尚不可用）。
   const panelRef = useRef<HTMLDivElement>(null)
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => {
+    setMounted(true)
+  }, [])
   useModalLayer({
-    open: true,
+    open: mounted,
     onClose: onClose,
     panelRef,
   })
@@ -49,17 +65,20 @@ export default function PhotoMorphViewer({
     if (image) onChat?.(image, current)
   }, [current, images, onChat])
 
-  return (
+  if (!mounted) return null
+
+  return createPortal(
     <div
-      className="fixed inset-0 z-[100] bg-black/95 flex items-center justify-center p-3 sm:p-6"
+      className="fixed inset-0 z-[145] bg-black/95 flex items-center justify-center p-3 sm:p-6"
       ref={panelRef} tabIndex={-1} role="dialog"
       aria-modal="true"
       aria-label={cityName ? `${cityName} 照片查看器` : '照片查看器'}
+      data-modal-layer="photo-morph-viewer"
       onClick={onClose}
     >
       {/* 顶部：关闭 */}
       <div
-        className="absolute top-3 right-3 z-20 flex items-center gap-2"
+        className="absolute right-3 m-safe-inset-top-10 z-20 flex items-center gap-2"
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -74,7 +93,7 @@ export default function PhotoMorphViewer({
 
       {/* 底部：城市 + 计数 + 留言 */}
       <div
-        className="absolute bottom-4 inset-x-0 z-20 flex flex-col items-center gap-2 px-4 text-center"
+        className="absolute inset-x-0 bottom-[max(16px,env(safe-area-inset-bottom))] z-20 flex flex-col items-center gap-2 px-4 text-center"
         onClick={(e) => e.stopPropagation()}
       >
         {cityName && (
@@ -112,6 +131,7 @@ export default function PhotoMorphViewer({
           onIndexChange={setCurrent}
         />
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }

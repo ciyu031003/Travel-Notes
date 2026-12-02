@@ -1,11 +1,11 @@
 {
-  "generatedAt": "2026-12-01",
-  "legacyTotal": 287,
-  "total": 340,
+  "generatedAt": "2026-12-02",
+  "legacyTotal": 284,
+  "total": 337,
   "rules": {
     "hexColor": 56,
     "rgbaColor": 49,
-    "lucideImport": 82,
+    "lucideImport": 79,
     "fontSize": 95,
     "charIcon": 3,
     "iconSize": 0,

@@ -32,6 +32,32 @@ export function markOverlayNavigation(): void {
   overlayNavigationAt = Date.now()
 }
 
+/**
+ * 「自己消费历史项」的一次性消音（2026-12-02 · 档案内查看器关闭把档案一起关掉）
+ *
+ * 场景：档案（外层弹层）打开 → 点照片开查看器（内层弹层）→ 点查看器「关闭」。
+ * 内层卸载时 cleanup 会 history.back() 消化它自己压入的那条历史，这次回退会产生一次
+ * popstate；内层监听器已先移除，于是 outer 的 onPop 收到事件、发现自己成了栈顶，
+ * 把它当成「用户按了返回」→ 档案跟着关闭（实测：{"overlayClose":true} 被外层消费）。
+ *
+ * 做法：主动 history.back() 前打一个「下一次 popstate 是本模块自己造的」标记，
+ * 最外层（注册最早）的 onPop 先看到它就吞掉；再给一个 1s 兜底清除，
+ * 避免极端情况下没有 popstate（条目被别处消费）时误吞用户真实的返回。
+ */
+let swallowNextPopstate = false
+let swallowResetTimer: number | null = null
+
+/** 消费本层压入的历史项（替代直接 history.back()，吞掉自己制造的 popstate） */
+function consumeOwnHistoryEntry(): void {
+  swallowNextPopstate = true
+  if (swallowResetTimer !== null) window.clearTimeout(swallowResetTimer)
+  swallowResetTimer = window.setTimeout(() => {
+    swallowNextPopstate = false
+    swallowResetTimer = null
+  }, 1000)
+  window.history.back()
+}
+
 export function useCloseOnBack(open: boolean, onClose: () => void, enabled = true): void {
   /** 是否压入过历史（决定卸载清理时是否回退） */
   const pushedRef = useRef(false)
@@ -75,6 +101,11 @@ export function useCloseOnBack(open: boolean, onClose: () => void, enabled = tru
     }
 
     const onPop = () => {
+      // 本模块自己 history.back() 制造的 popstate：不是用户按返回，吞掉（见 consumeOwnHistoryEntry）
+      if (swallowNextPopstate) {
+        swallowNextPopstate = false
+        return
+      }
       const top = overlayStack[overlayStack.length - 1]
       if (top !== id) return
       overlayStack.pop()
@@ -115,7 +146,7 @@ export function useCloseOnBack(open: boolean, onClose: () => void, enabled = tru
               pendingBackRef.current = null
               pushedRef.current = false
               pushedLocationRef.current = null
-              window.history.back()
+              consumeOwnHistoryEntry()
             }, 0)
           } else {
             pushedRef.current = false

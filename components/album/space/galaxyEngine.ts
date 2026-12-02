@@ -14,9 +14,18 @@ export interface GalaxyEngineCallbacks {
 }
 
 const ORIGIN = new THREE.Vector3(0, 0, 0)
-const RING_RADIUS = 15
+/**
+ * 唱片环半径（M2 调整：15 → 12.5）。
+ * 390×844 竖屏实测原尺寸唱片只占屏宽约 38%，四周大片空黑，HUD 又吃掉了
+ * 上下安全区，主体显得又小又远。缩到 12.5 后唱片约占屏宽 50%（相机视野
+ * 同时收窄，见 PANO_FOV_MOBILE），仍然是「站在环内 360° 环视」的空间感。
+ */
+const RING_RADIUS = 12.5
 const CLOSE_RADIUS = 4.8
 const PANO_RADIUS = 0.6
+/** 竖屏相机视野：比横屏更窄一点，让唱片在长屏里更饱满（桌面保持 60） */
+const PANO_FOV_MOBILE = 54
+const PANO_FOV_DESKTOP = 60
 
 function clamp(v: number, min: number, max: number) {
   return Math.max(min, Math.min(max, v))
@@ -97,7 +106,8 @@ export class GalaxyAlbumEngine {
     el.style.touchAction = 'none'
     container.appendChild(el)
 
-    this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 500)
+    this.panoFov = isMobile ? PANO_FOV_MOBILE : PANO_FOV_DESKTOP
+    this.camera = new THREE.PerspectiveCamera(this.panoFov, 1, 0.1, 500)
     this.camera.position.set(0, 0, 0.6)
 
     this.nebula = createNebulaSkybox(this.sharedTime, isMobile ? 2 : 3)

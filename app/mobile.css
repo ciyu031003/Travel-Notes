@@ -126,6 +126,11 @@
 .m-safe-top-8 {
   padding-top: var(--m-safe-top-8);
 }
+/* 2026-12-02：tokens 里本来就有 --m-safe-top-10（system-top + 10），但工具类漏了这一档；
+   相册页顶栏（components/album/AlbumHeader.tsx）用它避让原生状态栏。 */
+.m-safe-top-10 {
+  padding-top: var(--m-safe-top-10);
+}
 .m-safe-top-12 {
   padding-top: var(--m-safe-top-12);
 }

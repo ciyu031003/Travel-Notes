@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { BookOpen } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
 import TravelFilmCard from './TravelFilmCard'
@@ -27,9 +27,12 @@ const formatDate = formatDotDate
 export default function AlbumGalleryGrid({
   albums,
   onRefresh,
+  action,
 }: {
   albums: AlbumItem[]
   onRefresh: () => void
+  /** 区块标题右侧的动作（原生壳的「新建相册」；Web 走后台，不传） */
+  action?: ReactNode
 }) {
   const [albumTypeFilter, setAlbumTypeFilter] = useState<string>('ALL')
   const [albumCompanionFilter, setAlbumCompanionFilter] = useState<string | null>(null)
@@ -58,6 +61,7 @@ export default function AlbumGalleryGrid({
         <span className="text-xs text-album-warm font-bold bg-black/40 border border-pixel-line px-2 py-0.5">
           {filteredAlbums.length}/{albums.length} 册
         </span>
+        {action && <div className="ml-auto flex items-center">{action}</div>}
       </div>
 
       {/* 多元场景：按旅行类型分组 Tab + 按同行者筛选 */}
@@ -117,7 +121,11 @@ export default function AlbumGalleryGrid({
 
       {filteredAlbums.length === 0 ? (
         <p className="rounded-xl border border-dashed border-pixel-line bg-black/30 px-4 py-8 text-center text-sm text-album-warm">
-          没有符合条件的相册
+          {albums.length === 0
+            ? action
+              ? '还没有纪念相册，点右上角「新建相册」创建第一本'
+              : '还没有纪念相册'
+            : '没有符合条件的相册'}
         </p>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
