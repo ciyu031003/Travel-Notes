@@ -6,7 +6,26 @@ describe('isInChinaMainland（多边形判定，不用外接矩形）', () => {
     expect(isInChinaMainland({ lat: 39.908692, lng: 116.397477 })).toBe(true) // 北京
     expect(isInChinaMainland({ lat: 31.2304, lng: 121.4737 })).toBe(true) // 上海
     expect(isInChinaMainland({ lat: 25.5927, lng: 100.233 })).toBe(true) // 大理
-    expect(isInChinaMainland({ lat: 19.2, lng: 109.7 })).toBe(true) // 海南（岛矩形）
+    expect(isInChinaMainland({ lat: 19.2, lng: 109.7 })).toBe(true) // 海南
+  })
+
+  it('沿海城市判为境内（B1 回归：手写多边形曾把深圳/大连等判成境外）', () => {
+    const coastal = [
+      { lat: 22.5431, lng: 114.0579, name: '深圳' },
+      { lat: 38.914, lng: 121.6147, name: '大连' },
+      { lat: 22.2707, lng: 113.5767, name: '珠海' },
+      { lat: 23.3535, lng: 116.6822, name: '汕头' },
+      { lat: 21.2707, lng: 110.3594, name: '湛江' },
+      { lat: 21.4733, lng: 109.1192, name: '北海' },
+      { lat: 29.9853, lng: 122.2072, name: '舟山' },
+      { lat: 22.3193, lng: 114.1694, name: '香港' },
+      { lat: 22.1987, lng: 113.5439, name: '澳门' },
+      { lat: 25.033, lng: 121.5654, name: '台北' },
+      { lat: 18.2528, lng: 109.5119, name: '三亚' },
+    ]
+    for (const point of coastal) {
+      expect(isInChinaMainland(point), '沿海城市应判为境内：' + point.name).toBe(true)
+    }
   })
 
   it('海外城市判为境外（外接矩形会误判的这几个必须为 false）', () => {
@@ -17,6 +36,12 @@ describe('isInChinaMainland（多边形判定，不用外接矩形）', () => {
     expect(isInChinaMainland({ lat: 13.7563, lng: 100.5018 })).toBe(false) // 曼谷
     expect(isInChinaMainland({ lat: 35.68, lng: 139.76 })).toBe(false) // 东京
     expect(isInChinaMainland({ lat: 48.85, lng: 2.35 })).toBe(false) // 巴黎
+  })
+
+  it('周边国家首都判为境外（B1 回归：蒙古/不丹/克什米尔曾判成境内）', () => {
+    expect(isInChinaMainland({ lat: 47.8864, lng: 106.9057 })).toBe(false) // 乌兰巴托
+    expect(isInChinaMainland({ lat: 27.4728, lng: 89.639 })).toBe(false) // 廷布
+    expect(isInChinaMainland({ lat: 34.1526, lng: 77.5771 })).toBe(false) // 列城
   })
 
   it('非法数值判为境外（不崩）', () => {

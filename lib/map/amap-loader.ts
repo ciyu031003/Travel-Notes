@@ -26,6 +26,10 @@ export interface AmapMapLike {
   setZoomAndCenter(zoom: number, center: [number, number]): void
   setCenter(center: [number, number]): void
   on(event: string, handler: (...args: unknown[]) => void): void
+  /** 2.0 支持；老版本可能没有，调用处用可选链兜底 */
+  setMapStyle?(style: string): void
+  /** 控制旋转/俯仰/动画开关（低端机锁 2D 时用） */
+  setStatus?(status: Record<string, unknown>): void
 }
 
 /** 高德 Marker 实例的最小接口 */
@@ -77,7 +81,16 @@ export function readAmapKeyFromEnv(): string {
 
 export function readAmapSecurityCodeFromEnv(): string {
   const raw = process.env.NEXT_PUBLIC_AMAP_SECURITY_CODE
-  return typeof raw === 'string' ? raw.trim() : ''
+  const code = typeof raw === 'string' ? raw.trim() : ''
+  // 安全密钥带 NEXT_PUBLIC_ 前缀会被打进客户端 bundle：仅限本地 dev / Spike。
+  // 生产最终形态是「检索走服务端代理」，地图渲染若必须带 SCode，也应在构建时明确接受该风险。
+  if (code && process.env.NODE_ENV === 'production') {
+    console.warn(
+      '[map] NEXT_PUBLIC_AMAP_SECURITY_CODE 会被打包进客户端（任何用户可读）。' +
+        '生产请评估是否改用服务端代理（/api/map/*），或接受「域名白名单 + 仅自用」的风险。',
+    )
+  }
+  return code
 }
 
 /** 是否已配置 key（决定 UI 是否尝试加载地图） */
