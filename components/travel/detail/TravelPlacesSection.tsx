@@ -6,6 +6,7 @@ import { Icon } from '@/components/mobile/Icon'
 import PlacePickerSheet from '@/components/map/PlacePickerSheet'
 import TripRouteMap from '@/components/map/TripRouteMap'
 import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
+import { formatLeg, routeLegs } from '@/lib/map/route-metrics'
 import type { PlaceRef } from '@/lib/map/types'
 import type { CheckinItem } from '@/lib/travel/checkins'
 import { apiUrl } from '@/lib/api-base'
@@ -144,6 +145,8 @@ export default function TravelPlacesSection({
     return { checkRefs: refs, checkCounts: counts }
   }, [checks])
   const repeated = checks.filter((check) => check.count > 1).length
+  /** 本趟相邻打卡点的距离/预估耗时（与计划路线同一套估算口径，纯展示） */
+  const legs = useMemo(() => routeLegs(placeRefs), [placeRefs])
 
   return (
     <section className="m-card p-4">
@@ -179,6 +182,22 @@ export default function TravelPlacesSection({
         <p className="mt-2 text-[13px] leading-[19px] text-[var(--m-faint)]">
           点「地图标记」把城市或景点标上去。旅行完成时，这些地方会插上旗子打卡庆祝。
         </p>
+      )}
+
+      {legs.length > 0 && (
+        <div className="mt-2 flex gap-1.5 overflow-x-auto" aria-label="相邻打卡点距离与预估耗时">
+          {legs.map((leg) => (
+            <span
+              key={leg.fromIndex + '-' + leg.toIndex}
+              className="inline-flex flex-none items-center gap-1 rounded-full bg-[var(--m-surface-2)] px-2.5 py-1 text-[11px] text-[var(--m-muted)]"
+            >
+              <span className="font-semibold text-[var(--m-accent-strong)]">
+                {leg.fromIndex + 1}→{leg.toIndex + 1}
+              </span>
+              {formatLeg(leg)}
+            </span>
+          ))}
+        </div>
       )}
 
       {places.length > 0 && (

@@ -24,6 +24,9 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId "com.tiantu.app"
+        // 高德 Android 平台 Key（原生 SDK 用；WebView 的 JS API 用 NEXT_PUBLIC_AMAP_JS_KEY）
+        // 优先取 gradle property（-PAMAP_ANDROID_KEY=xxx / gradle.properties），其次环境变量。
+        manifestPlaceholders = [amapApiKey: (project.findProperty('AMAP_ANDROID_KEY') ?: System.getenv('AMAP_ANDROID_KEY') ?: '')]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 93

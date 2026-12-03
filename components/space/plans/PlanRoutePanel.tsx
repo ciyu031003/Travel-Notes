@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react'
 import { MapPin, Plus, Sparkles } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
 import { planRouteOf } from '@/lib/map/plan-route'
+import { formatLeg, routeLegs } from '@/lib/map/route-metrics'
 import type { PlaceRef } from '@/lib/map/types'
 import TripRouteMap from '@/components/map/TripRouteMap'
 import type { PlanItemRow } from '@/lib/client/plan-collab-types'
@@ -27,6 +28,8 @@ export default function PlanRoutePanel({
 }) {
   const [collapsed, setCollapsed] = useState(false)
   const { places, unresolved } = useMemo(() => planRouteOf(items), [items])
+  /** 相邻停留点之间的距离/耗时（预估，离线可算；不写库） */
+  const legs = useMemo(() => routeLegs(places), [places])
   /** 已完成的块（done）对应到路线点位下标：地图上插旗 + 庆祝，表示「这里已经去过了」 */
   const visitedIndexes = useMemo(
     () =>
@@ -82,6 +85,18 @@ export default function PlanRoutePanel({
               <p>这一天还没有地点。点「地图加一处」，在地图上选个位置就能记进来。</p>
             </div>
           )}
+                    {legs.length > 0 && (
+            <div className="plan-route-legs" aria-label="相邻地点之间的距离与预估耗时">
+              {legs.map((leg) => (
+                <span key={leg.fromIndex + '-' + leg.toIndex} className="plan-route-leg">
+                  <span className="plan-route-leg-index">{leg.fromIndex + 1}→{leg.toIndex + 1}</span>
+                  {formatLeg(leg)}
+                </span>
+              ))}
+            </div>
+          )}
+
+
         </div>
       )}
     </section>

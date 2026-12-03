@@ -51,6 +51,10 @@ test.describe('计划路线地图', () => {
     // （两个面板都会挂地图：3+3 个 marker、2 条路线）
     await expect.poll(() => page.evaluate(() => (window as unknown as { __amapMarkerCount?: number }).__amapMarkerCount || 0)).toBeGreaterThanOrEqual(3)
     await expect.poll(() => page.evaluate(() => (window as unknown as { __amapPolylineCount?: number }).__amapPolylineCount || 0)).toBeGreaterThanOrEqual(1)
+    // 相邻点距离/耗时（预估）：3 个点 → 2 段
+    await expect(first.locator('.plan-route-leg')).toHaveCount(2)
+    await expect(first.locator('.plan-route-leg').first()).toContainText('公里 ·')
+
     // 折叠后地图消失、再展开回来
     await first.locator('.plan-route-toggle').click()
     await expect(first.getByTestId('trip-route-map')).toHaveCount(0)

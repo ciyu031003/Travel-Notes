@@ -46,6 +46,19 @@
             android:name="police_filing_query_url"
             android:value="@string/police_filing_query_url" />
 
+        <!--
+          高德「Android 平台」Key（控制台 → 应用管理 → 添加 Key → 服务平台选「Android 平台」，
+          绑定包名 com.tiantu.app + 签名 SHA1）。
+          注意：这个 Key **不能**用于 WebView 里的 JS API（会返回 USERKEY_PLAT_NOMATCH）；
+          WebView 地图用的是 NEXT_PUBLIC_AMAP_JS_KEY（Web端(JS API) Key + 安全密钥）。
+          这里写入是为了原生 SDK（定位/原生地图插件）后续接入时直接可用；值由
+          android/app/build.gradle 的 manifestPlaceholders 从 AMAP_ANDROID_KEY 注入，
+          未配置时为空串（不启用原生 SDK，不影响运行）。
+        -->
+        <meta-data
+            android:name="com.amap.api.v2.apikey"
+            android:value="${amapApiKey}" />
+
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
