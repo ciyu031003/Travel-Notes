@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import PlanRoutePanel from '@/components/space/plans/PlanRoutePanel'
+import TripRouteMap from '@/components/map/TripRouteMap'
 import PlacePickerSheet from '@/components/map/PlacePickerSheet'
 import type { PlanItemRow } from '@/lib/client/plan-collab-types'
 import type { PlaceRef } from '@/lib/map/types'
@@ -42,6 +43,13 @@ const TEXT_ONLY: PlanItemRow[] = [
   makeItem({ id: 6, title: '开封', place: '开封', sortOrder: 3 }),
 ]
 
+/** 3D 打卡旗演示：已打卡 + 次数（×N）+ 庆祝粒子 */
+const CHECKIN_DEMO = [
+  { name: '大理', lat: 25.59, lng: 100.23, coordSys: 'gcj02' as const, source: 'manual' as const },
+  { name: '丽江', lat: 26.87, lng: 100.23, coordSys: 'gcj02' as const, source: 'manual' as const },
+  { name: '昆明', lat: 24.88, lng: 102.83, coordSys: 'gcj02' as const, source: 'manual' as const },
+]
+
 export default function PlanRoutePreview() {
   const [pickerOpen, setPickerOpen] = useState(false)
   const [extra, setExtra] = useState<PlanItemRow[]>([])
@@ -68,6 +76,25 @@ export default function PlanRoutePreview() {
       </p>
       <PlanRoutePanel items={[...WITH_COORDS, ...extra]} canEdit onAddPlace={() => setPickerOpen(true)} />
       <PlanRoutePanel items={TEXT_ONLY} canEdit={false} onAddPlace={() => undefined} />
+
+      {/* 3D 打卡旗：已完成旅行的城市（大理去过 3 次 → 旗旁 ×3） */}
+      <section className="plan-route-panel mt-4" aria-label="3D 打卡旗演示">
+        <div className="plan-route-head">
+          <span className="plan-route-title">3D 打卡旗</span>
+          <span className="plan-route-meta">已打卡 3 · 大理 ×3</span>
+        </div>
+        <div className="plan-route-body">
+          <TripRouteMap
+            places={CHECKIN_DEMO}
+            heightClass="h-[220px]"
+            zoom={5}
+            ariaLabel="3D 打卡旗演示"
+            visited={[0, 1, 2]}
+            counts={[3, 1, 2]}
+            celebrate
+          />
+        </div>
+      </section>
       <PlacePickerSheet
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}

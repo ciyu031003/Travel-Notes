@@ -23,8 +23,11 @@ export default function TripOfflineMap({
   focus = false,
   visited = [],
   celebrate = false,
+  counts = [],
 }: {
   places: PlaceRef[]
+  /** 每个点位的打卡次数（同地点多次去 → 旗旁 ×N） */
+  counts?: number[]
   className?: string
   /** 已打卡的点位下标（旅行已完成 / 计划块已完成）→ 插旗并放庆祝粒子 */
   visited?: number[]
@@ -124,6 +127,7 @@ export default function TripOfflineMap({
           )}
           {groups.map(({ city, place, indexes }, index) => {
             const isVisited = indexes.some((i) => visited.includes(i))
+            const visitCount = indexes.reduce((max, i) => Math.max(max, counts[i] ?? 1), 1)
             if (isVisited) {
               return (
                 <g key={place.name + city.id}>
@@ -131,12 +135,14 @@ export default function TripOfflineMap({
                     x={city.x}
                     y={city.y}
                     scale={flagScale}
+                    count={visitCount}
                     reducedMotion={reducedMotion}
                     celebrate={celebrate && index === (visited[0] ?? 0)}
                   />
                   <text
-                    x={city.x + unit * 1.4}
-                    y={city.y + unit * 0.45}
+                    x={city.x}
+                    y={city.y + unit * 3.6}
+                    textAnchor="middle"
                     fontSize={fontSize}
                     fontWeight={700}
                     fill="var(--m-accent-strong)"
@@ -169,7 +175,7 @@ export default function TripOfflineMap({
               )}
               <text
                 x={focus ? city.x : city.x + unit * (numbered ? 1.8 : 1.4)}
-                y={focus ? city.y + (index % 2 === 0 ? unit * 3.4 : unit * -2.6) : city.y + unit * 0.45}
+                y={focus ? city.y + (index % 2 === 0 ? unit * 3.6 : unit * -3.4) : city.y + unit * 0.45}
                 textAnchor={focus ? 'middle' : 'start'}
                 fontSize={fontSize}
                 fontWeight={600}

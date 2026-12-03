@@ -483,6 +483,10 @@ model Travel {
   travelType   TravelType   @default(ALONE)
   /// 同行者列表 JSON：[{ "name": string, "relation": string, "userId"?: number }]
   companions   Json?
+  /// 打卡地点（城市/景点）JSON 数组：[{ name, city?, lat, lng, coordSys:'gcj02', kind:'city'|'spot', order }]
+  /// 用户在旅行详情里「地图标记」写入；旅行 COMPLETED 后，这些地点在「打卡足迹」里插旗庆祝。
+  /// 用 JSON 而不是独立表：打卡口径是「一次旅行标记了哪些地方」，读多写少、不需要按地点反查。
+  places       Json?
   /// 是否公开（公开后所有登录用户可见）
   isPublic     Boolean      @default(false)
   /// 旅行预算（人民币元）。与 `Expense` 流水配合算出「预算 vs 已花」。

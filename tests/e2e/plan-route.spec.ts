@@ -41,7 +41,8 @@ test.describe('计划路线地图', () => {
     )
     await page.goto('/dev/ui/plan-route')
     const panels = page.locator('.plan-route-panel')
-    await expect(panels).toHaveCount(2)
+    // 两个路线面板 + 一个 3D 打卡旗演示面板
+    await expect(panels).toHaveCount(3)
     const first = panels.first()
     await expect(first.getByText('路线地图')).toBeVisible()
     await expect(first.getByText('3 处')).toBeVisible()
@@ -64,6 +65,21 @@ test.describe('计划路线地图', () => {
     await expect(panels.first().getByTestId('trip-route-map')).toBeVisible()
     await expect(panels.first().getByText('离线路线示意图')).toBeVisible()
     await expect(panels.first().getByTestId('trip-offline-map')).toBeVisible()
+  })
+
+  test('3D 打卡旗：×N 次数徽章与庆祝粒子', async ({ page }) => {
+    await stubFlags(page, false)
+    await page.goto('/dev/ui/plan-route')
+    const demo = page.locator('section[aria-label="3D 打卡旗演示"]')
+    await expect(demo.getByTestId('checkin-flag')).toHaveCount(3)
+    // 同一地点去过多次：旗旁挂 ×3 / ×2（SVG <text>，用 DOM 断言而不是 getByText：
+    // Playwright 的文本引擎对 SVG text 节点的可见性判断不稳定，实测会误判"不可见"）
+    const badges = await demo.evaluate((el) =>
+      Array.from(el.querySelectorAll('text')).map((node) => node.textContent || ''),
+    )
+    expect(badges).toContain('×3')
+    expect(badges).toContain('×2')
+    await expect(demo.getByTestId('checkin-confetti')).toHaveCount(1)
   })
 
   test('已完成的块在地图上插旗打卡并放庆祝粒子', async ({ page }) => {

@@ -55,6 +55,8 @@ export default function AmapView({
   const amapRef = useRef<AmapNamespace | null>(null)
   const markerRefs = useRef<AmapMarkerLike[]>([])
   const lineRef = useRef<{ setMap(map: unknown): void } | null>(null)
+  /** 上次触发自动适配的路线签名：只有路线真的变了才 fitView（否则每次重渲染都会把用户平移拉回去） */
+  const fitSignatureRef = useRef('')
   const [ready, setReady] = useState(false)
   const onReadyRef = useRef(onReady)
   const onFailedRef = useRef(onFailed)
@@ -237,11 +239,17 @@ export default function AmapView({
         })
         line.setMap(map)
         lineRef.current = line
-        // 多点路线：请求地图把全部点位收进视野（AMap 的 setFitView 会考虑所有 overlay）
-        try {
-          map.setFitView?.()
-        } catch {
-          // 忽略
+        // 多点路线：请求地图把全部点位收进视野（AMap 的 setFitView 会考虑所有 overlay）。
+        // 只在「点位集合」变化时调用一次：markers/polyline 数组每次渲染都是新引用，
+        // 不加这层签名判断的话，父组件任何一次重渲染都会把用户手动平移的地图拉回初始视野。
+        const signature = polyline.map((point) => point.lat.toFixed(5) + ',' + point.lng.toFixed(5)).join('|')
+        if (signature !== fitSignatureRef.current) {
+          fitSignatureRef.current = signature
+          try {
+            map.setFitView?.()
+          } catch {
+            // 忽略
+          }
         }
       }
     } catch {

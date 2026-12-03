@@ -1,0 +1,1 @@
+ALTER TABLE `Travel` ADD COLUMN `places` JSON NULL;

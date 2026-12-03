@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { MapPin, Plus, Sparkles } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
 import { planRouteOf } from '@/lib/map/plan-route'
@@ -26,11 +26,15 @@ export default function PlanRoutePanel({
   onAddPlace: () => void
 }) {
   const [collapsed, setCollapsed] = useState(false)
-  const { places, unresolved } = planRouteOf(items)
+  const { places, unresolved } = useMemo(() => planRouteOf(items), [items])
   /** 已完成的块（done）对应到路线点位下标：地图上插旗 + 庆祝，表示「这里已经去过了」 */
-  const visitedIndexes = planRouteOf(items.filter((item) => item.done === true)).places
-    .map((donePlace) => places.findIndex((place) => place.lat === donePlace.lat && place.lng === donePlace.lng))
-    .filter((index) => index >= 0)
+  const visitedIndexes = useMemo(
+    () =>
+      planRouteOf(items.filter((item) => item.done === true)).places
+        .map((donePlace) => places.findIndex((place) => place.lat === donePlace.lat && place.lng === donePlace.lng))
+        .filter((index) => index >= 0),
+    [items, places],
+  )
 
   return (
     <section className="plan-route-panel" aria-label="当天路线地图">

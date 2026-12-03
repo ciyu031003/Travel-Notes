@@ -28,6 +28,7 @@ export default function TripRouteMap({
   onMapClick,
   visited = [],
   celebrate = false,
+  counts = [],
 }: {
   places: PlaceRef[]
   heightClass?: string
@@ -39,6 +40,8 @@ export default function TripRouteMap({
   visited?: number[]
   /** 是否放庆祝粒子（一次性） */
   celebrate?: boolean
+  /** 每个点位的打卡次数（同地点多次去 → 旗旁 ×N） */
+  counts?: number[]
 }) {
   const { capabilities } = useMapCapabilities()
   const { dark, liteMode } = useMapDisplayMode()
@@ -76,7 +79,7 @@ export default function TripRouteMap({
           className="h-full w-full"
         />
       ) : (
-        <TripOfflineMap places={places} numbered showRoute focus visited={visited} celebrate={celebrate} />
+        <TripOfflineMap places={places} numbered showRoute focus visited={visited} celebrate={celebrate} counts={counts} />
       )}
 
       {places.length > 0 && (

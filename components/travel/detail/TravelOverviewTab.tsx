@@ -10,6 +10,7 @@ import { buildExpenseDeck } from '@/lib/expense-card/derive'
 import type { ExpenseDeckData } from '@/lib/expense-card/types'
 import { itineraryIconOf } from '@/lib/mobile/icon-system'
 import TripMapCard from '@/components/map/TripMapCard'
+import TravelPlacesSection from './TravelPlacesSection'
 import { dayFullLabel, formatMoney, formatTime, rangeDays } from './format'
 import type { ExpenseItem, TimelineDay, TravelInfoForDetail, ViewerPhotoLike } from './types'
 
@@ -122,6 +123,9 @@ export default function TravelOverviewTab({
 
       {/* 足迹地图（P1/P3）：有 key 走实时地图，无 key/离线自动降级为离线示意图 */}
       <TripMapCard location={travel.location} visited={travel.status === 'COMPLETED'} />
+
+      {/* 打卡地点 + 累计足迹：地图标记点、完成旅行插旗庆祝、跨旅行叠加 */}
+      <TravelPlacesSection travelId={travel.id} status={travel.status} location={travel.location} />
 
       {/* 相册横滑 */}
       {photos.length > 0 && (

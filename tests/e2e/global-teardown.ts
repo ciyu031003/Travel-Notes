@@ -11,8 +11,10 @@ export default async function globalTeardown() {
   let url = process.env.DATABASE_URL || ''
   if (!url) {
     try {
-      const envFile = fs.readFileSync(path.join(process.cwd(), '.env'), 'utf8')
-      url = envFile.match(/^DATABASE_URL="?([^"\r\n]+)"?/m)?.[1] || ''
+      // .env 可能带 UTF-8 BOM（Windows 编辑器常见）：`^DATABASE_URL` 会因此匹配不到，
+      // teardown 每次都抛「DATABASE_URL 无法解析」并留下 e2e_runner 残号。先去掉 BOM 再匹配。
+      const envFile = fs.readFileSync(path.join(process.cwd(), '.env'), 'utf8').replace(/^\uFEFF/, '')
+      url = envFile.match(/^DATABASE_URL\s*=\s*"?([^"\r\n]+)"?/m)?.[1]?.trim() || ''
     } catch {}
   }
   const m = url.match(/mysql:\/\/([^:]+):([^@]+)@([^:/]+)(?::(\d+))?\/([^?]+)/)
