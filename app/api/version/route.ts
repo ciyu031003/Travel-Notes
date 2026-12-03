@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.26：地点选择抽屉内置地图——有 Key 时可直接点击地图选点（自动补地址），无 Key/离线时显示离线足迹示意图，不再只有城市名列表。',
+    changelog: process.env.APP_CHANGELOG || '1.30.27：新建旅行计划/记录支持地图选点——计划块落库坐标、计划详情新增「路线地图」（编号点位+连线，可折叠、可地图加一处）；新建计划目的地可选点，新建记录直接显示目的地地图预览；离线自动降级为离线路线示意图。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
