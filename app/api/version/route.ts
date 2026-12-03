@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.28：离线地图打卡——已完成的旅行/行程块会在地图上插旗并放庆祝粒子；新建旅行计划时可在「地图标记」里连续选城市和景点（编号标记），保存后自动落成计划块并按天分配，计划详情路线图直接看得动线。',
+    changelog: process.env.APP_CHANGELOG || '1.30.29：旅行打卡体系——每个城市/景点都能在地图上标记（旅行详情「地图标记」），完成后插 3D 打卡旗庆祝并显示 ×N；打卡足迹跨旅行叠加（新建只增不减、与旅行记录强一致）；顺带修复高德地图自动适配视野误拉回、e2e 收尾环境解析、半坐标脏数据等问题。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
