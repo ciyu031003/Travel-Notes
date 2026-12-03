@@ -26,6 +26,8 @@ export default function TripRouteMap({
   zoom = 11,
   ariaLabel = '行程路线地图',
   onMapClick,
+  visited = [],
+  celebrate = false,
 }: {
   places: PlaceRef[]
   heightClass?: string
@@ -33,6 +35,10 @@ export default function TripRouteMap({
   zoom?: number
   ariaLabel?: string
   onMapClick?: (point: { lat: number; lng: number }) => void
+  /** 已打卡点位下标（插旗 + 庆祝粒子） */
+  visited?: number[]
+  /** 是否放庆祝粒子（一次性） */
+  celebrate?: boolean
 }) {
   const { capabilities } = useMapCapabilities()
   const { dark, liteMode } = useMapDisplayMode()
@@ -70,7 +76,7 @@ export default function TripRouteMap({
           className="h-full w-full"
         />
       ) : (
-        <TripOfflineMap places={places} numbered showRoute focus />
+        <TripOfflineMap places={places} numbered showRoute focus visited={visited} celebrate={celebrate} />
       )}
 
       {places.length > 0 && (

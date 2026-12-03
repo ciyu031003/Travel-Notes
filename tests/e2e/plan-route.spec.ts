@@ -66,6 +66,16 @@ test.describe('计划路线地图', () => {
     await expect(panels.first().getByTestId('trip-offline-map')).toBeVisible()
   })
 
+  test('已完成的块在地图上插旗打卡并放庆祝粒子', async ({ page }) => {
+    await stubFlags(page, false)
+    await page.goto('/dev/ui/plan-route')
+    const first = page.locator('.plan-route-panel').first()
+    await expect(first.getByText('已打卡 1')).toBeVisible()
+    await expect(first.getByTestId('checkin-flag')).toHaveCount(1)
+    // 庆祝粒子是一次性的：进入页面时存在，动画结束后 DOM 仍在（fill=freeze）
+    await expect(first.getByTestId('checkin-confetti')).toHaveCount(1)
+  })
+
   test('地图加一处：选点后加入路线（预览页回调）', async ({ page }) => {
     await stubFlags(page, false)
     await page.goto('/dev/ui/plan-route')

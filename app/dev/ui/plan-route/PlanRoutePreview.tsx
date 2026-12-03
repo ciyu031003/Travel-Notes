@@ -31,9 +31,9 @@ function makeItem(partial: Pick<PlanItemRow, 'id' | 'title'> & Partial<PlanItemR
 }
 
 const WITH_COORDS: PlanItemRow[] = [
-  makeItem({ id: 1, title: '崇圣寺三塔', place: '崇圣寺三塔', lat: 25.7, lng: 100.15, sortOrder: 1 }),
-  makeItem({ id: 2, title: '喜洲古镇', place: '喜洲古镇', lat: 25.85, lng: 100.19, sortOrder: 2 }),
-  makeItem({ id: 3, title: '双廊古镇', place: '双廊', lat: 25.9, lng: 100.19, sortOrder: 3 }),
+  makeItem({ id: 1, title: '大理古城', place: '大理', lat: 25.59, lng: 100.23, sortOrder: 1, done: true }),
+  makeItem({ id: 2, title: '丽江古城', place: '丽江', lat: 26.87, lng: 100.23, sortOrder: 2 }),
+  makeItem({ id: 3, title: '昆明滇池', place: '昆明', lat: 24.88, lng: 102.83, sortOrder: 3 }),
 ]
 
 const TEXT_ONLY: PlanItemRow[] = [

@@ -27,6 +27,10 @@ export default function PlanRoutePanel({
 }) {
   const [collapsed, setCollapsed] = useState(false)
   const { places, unresolved } = planRouteOf(items)
+  /** 已完成的块（done）对应到路线点位下标：地图上插旗 + 庆祝，表示「这里已经去过了」 */
+  const visitedIndexes = planRouteOf(items.filter((item) => item.done === true)).places
+    .map((donePlace) => places.findIndex((place) => place.lat === donePlace.lat && place.lng === donePlace.lng))
+    .filter((index) => index >= 0)
 
   return (
     <section className="plan-route-panel" aria-label="当天路线地图">
@@ -37,6 +41,7 @@ export default function PlanRoutePanel({
         </span>
         <span className="plan-route-meta">
           {places.length > 0 ? places.length + ' 处' : '还没有可定位的地点'}
+          {visitedIndexes.length > 0 ? ' · 已打卡 ' + visitedIndexes.length : ''}
           {unresolved.length > 0 ? ' · ' + unresolved.length + ' 处未定位' : ''}
         </span>
         <div className="plan-route-actions">
@@ -60,7 +65,13 @@ export default function PlanRoutePanel({
       {!collapsed && (
         <div className="plan-route-body">
           {places.length > 0 ? (
-            <TripRouteMap places={places} heightClass="h-[176px]" ariaLabel="当天路线地图" />
+            <TripRouteMap
+              places={places}
+              heightClass="h-[176px]"
+              ariaLabel="当天路线地图"
+              visited={visitedIndexes}
+              celebrate={visitedIndexes.length > 0}
+            />
           ) : (
             <div className="plan-route-empty">
               <Icon icon={Sparkles} size="lg" tone="faint" />

@@ -35,10 +35,13 @@ export default function TripMapCard({
   location,
   title = '足迹地图',
   places,
+  visited = false,
   className = '',
 }: {
   /** 旅行地点文本（城市/景点名），用于本地城市表定位 */
   location?: string | null
+  /** 这趟旅行已完成 → 地图上插旗打卡 + 一次性庆祝粒子 */
+  visited?: boolean
   /** 卡片标题（默认「足迹地图」） */
   title?: string
   /** 明确的坐标点（回填后的 Travel.locationLat/Lng）；为空则用城市中心点 */
@@ -141,7 +144,11 @@ export default function TripMapCard({
             className="h-full w-full"
           />
         ) : (
-          <TripOfflineMap places={markerPlaces} />
+          <TripOfflineMap
+            places={markerPlaces}
+            visited={visited ? markerPlaces.map((_, index) => index) : []}
+            celebrate={visited}
+          />
         )}
       </div>
 

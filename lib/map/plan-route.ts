@@ -36,13 +36,17 @@ export function planRouteOf(items: readonly RoutablePlanItem[]): PlanRoute {
   const unresolved: RoutablePlanItem[] = []
 
   for (const item of ordered) {
+    const text = item.place || item.title || ''
+    // 文本里能解析出城市时一并带上：离线示意图只认城市级，没 city 的景点会落不了点
+    const cityFromText = text ? resolvePlaceFromLocationText(text) : null
     const place = isValidCoordinate(item.lat, item.lng)
       ? ({
-          name: item.place || item.title || '地图选点',
+          name: text || '地图选点',
           lat: item.lat as number,
           lng: item.lng as number,
           coordSys: 'gcj02' as const,
           source: 'manual' as const,
+          ...(cityFromText?.city ? { city: cityFromText.city } : {}),
         } satisfies PlaceRef)
       : resolvePlaceFromLocationText(item.place || item.title)
 

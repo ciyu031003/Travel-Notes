@@ -1,7 +1,8 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useMapArtifact } from '@/lib/map-artifact'
+import { CheckInFlag } from './CheckInFlag'
 import { matchArtifactCities } from '@/lib/map/offline-projection'
 import type { PlaceRef } from '@/lib/map/types'
 
@@ -20,9 +21,15 @@ export default function TripOfflineMap({
   numbered = false,
   showRoute = false,
   focus = false,
+  visited = [],
+  celebrate = false,
 }: {
   places: PlaceRef[]
   className?: string
+  /** 已打卡的点位下标（旅行已完成 / 计划块已完成）→ 插旗并放庆祝粒子 */
+  visited?: number[]
+  /** 是否放庆祝粒子（一次性；进入页面时） */
+  celebrate?: boolean
   /** 聚焦点位：按点位包围盒裁剪视野（路线图用；默认显示整张中国图） */
   focus?: boolean
   /** 编号点位（1..N）：计划路线/多地点时用 */
@@ -31,22 +38,37 @@ export default function TripOfflineMap({
   showRoute?: boolean
 }) {
   const artifact = useMapArtifact()
+  /** 系统「减少动效」：旗帜保持静态，不放庆祝粒子 */
+  const [reducedMotion, setReducedMotion] = useState(false)
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return
+    setReducedMotion(window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+  }, [])
   const { pinned, unpinned } = useMemo(
     () => (artifact ? matchArtifactCities(artifact.cities, places) : { pinned: [], unpinned: places }),
     [artifact, places],
   )
 
+  /** 离线是城市级：同一城市的多处只画一个点（否则同一坐标叠罗汉、标签糊成一团） */
+  const groups = useMemo(() => {
+    const map = new Map<string, { city: (typeof pinned)[number]['city']; place: PlaceRef; indexes: number[] }>()
+    pinned.forEach(({ place, city }, index) => {
+      const existing = map.get(city.id)
+      if (existing) existing.indexes.push(index)
+      else map.set(city.id, { city, place, indexes: [index] })
+    })
+    return Array.from(map.values())
+  }, [pinned])
+
   const summary = places.map((place) => place.name).join('、')
-  /** 地图产物坐标系：按 viewBox 短边缩放字号，避免不同屏幕下标签忽大忽小 */
-  const fontSize = artifact ? Math.max(11, Math.round(artifact.viewBox.w * 0.016)) : 12
 
   /** 聚焦视野：把点位包围盒裁出来（最小 240×180 图单位），城市级路线才不会挤成一点 */
   const viewBox = (() => {
     if (!artifact) return '0 0 1000 800'
     const { w, h } = artifact.viewBox
-    if (!focus || pinned.length === 0) return '0 0 ' + w + ' ' + h
-    const xs = pinned.map(({ city }) => city.x)
-    const ys = pinned.map(({ city }) => city.y)
+    if (!focus || groups.length === 0) return '0 0 ' + w + ' ' + h
+    const xs = groups.map((group) => group.city.x)
+    const ys = groups.map((group) => group.city.y)
     const minX = Math.min(...xs)
     const maxX = Math.max(...xs)
     const minY = Math.min(...ys)
@@ -59,6 +81,12 @@ export default function TripOfflineMap({
     const height = Math.min(h - top, Math.max(180, maxY - minY + padY * 2))
     return left + ' ' + top + ' ' + width + ' ' + height
   })()
+
+  /** 当前视野宽度（图单位）：字号/点位/旗帜按它缩放，避免「全图」与「聚焦」两种视野下大小失衡 */
+  const viewWidth = Number(viewBox.split(' ')[2]) || 1000
+  const fontSize = Math.max(7, Math.round(viewWidth * 0.032))
+  const unit = Math.max(3, viewWidth * 0.013)
+  const flagScale = Math.max(0.8, viewWidth / 420)
 
   return (
     <div
@@ -82,9 +110,9 @@ export default function TripOfflineMap({
               strokeLinejoin="round"
             />
           ))}
-          {showRoute && pinned.length >= 2 && (
+          {showRoute && groups.length >= 2 && (
             <polyline
-              points={pinned.map(({ city }) => city.x + ',' + city.y).join(' ')}
+              points={groups.map((group) => group.city.x + ',' + group.city.y).join(' ')}
               fill="none"
               stroke="var(--m-accent)"
               strokeWidth={2.6}
@@ -94,17 +122,45 @@ export default function TripOfflineMap({
               opacity={0.65}
             />
           )}
-          {pinned.map(({ place, city }, index) => (
+          {groups.map(({ city, place, indexes }, index) => {
+            const isVisited = indexes.some((i) => visited.includes(i))
+            if (isVisited) {
+              return (
+                <g key={place.name + city.id}>
+                  <CheckInFlag
+                    x={city.x}
+                    y={city.y}
+                    scale={flagScale}
+                    reducedMotion={reducedMotion}
+                    celebrate={celebrate && index === (visited[0] ?? 0)}
+                  />
+                  <text
+                    x={city.x + unit * 1.4}
+                    y={city.y + unit * 0.45}
+                    fontSize={fontSize}
+                    fontWeight={700}
+                    fill="var(--m-accent-strong)"
+                    stroke="var(--m-surface-solid)"
+                    strokeWidth={fontSize * 0.22}
+                    paintOrder="stroke"
+                    strokeLinejoin="round"
+                  >
+                    {(place.city || place.name).length > 10 ? (place.city || place.name).slice(0, 10) + '…' : place.city || place.name}
+                  </text>
+                </g>
+              )
+            }
+            return (
             <g key={place.name + city.id}>
-              <circle cx={city.x} cy={city.y} r={16} fill="var(--m-accent)" opacity={0.12} />
-              <circle cx={city.x} cy={city.y} r={10} fill="var(--m-accent)" opacity={0.18} />
-              <circle cx={city.x} cy={city.y} r={numbered ? 9 : 5.2} fill="var(--m-accent-strong)" stroke="var(--m-surface-solid)" strokeWidth={1.6} />
+              <circle cx={city.x} cy={city.y} r={unit * 1.9} fill="var(--m-accent)" opacity={0.12} />
+              <circle cx={city.x} cy={city.y} r={unit * 1.2} fill="var(--m-accent)" opacity={0.18} />
+              <circle cx={city.x} cy={city.y} r={numbered ? unit * 1.05 : unit * 0.62} fill="var(--m-accent-strong)" stroke="var(--m-surface-solid)" strokeWidth={Math.max(0.8, unit * 0.18)} />
               {numbered && (
                 <text
                   x={city.x}
                   y={city.y + 3.2}
                   textAnchor="middle"
-                  fontSize={10}
+                  fontSize={Math.max(6, Math.round(unit * 1.2))}
                   fontWeight={700}
                   fill="var(--m-on-accent)"
                 >
@@ -112,8 +168,8 @@ export default function TripOfflineMap({
                 </text>
               )}
               <text
-                x={focus ? city.x : city.x + (numbered ? 15 : 12)}
-                y={focus ? city.y + (index % 2 === 0 ? 30 : -22) : city.y + 4}
+                x={focus ? city.x : city.x + unit * (numbered ? 1.8 : 1.4)}
+                y={focus ? city.y + (index % 2 === 0 ? unit * 3.4 : unit * -2.6) : city.y + unit * 0.45}
                 textAnchor={focus ? 'middle' : 'start'}
                 fontSize={fontSize}
                 fontWeight={600}
@@ -123,10 +179,11 @@ export default function TripOfflineMap({
                 paintOrder="stroke"
                 strokeLinejoin="round"
               >
-                {place.name.length > 10 ? place.name.slice(0, 10) + '…' : place.name}
+                {(place.city || place.name).length > 10 ? (place.city || place.name).slice(0, 10) + '…' : place.city || place.name}
               </text>
             </g>
-          ))}
+            )
+          })}
         </svg>
       ) : (
         <div className="flex h-full items-center justify-center px-6 text-center text-[13px] text-[var(--m-muted)]">

@@ -7,6 +7,8 @@ import { Button } from '@/components/mobile/Button'
 import { BottomSheet } from '@/components/mobile/BottomSheet'
 import { Field, FieldTextarea, FieldSelect } from '@/components/mobile/Field'
 import PlacePickerSheet from '@/components/map/PlacePickerSheet'
+import TripRouteMap from '@/components/map/TripRouteMap'
+import type { PlaceRef } from '@/lib/map/types'
 import { toast } from '@/lib/mobile/toast-store'
 import { apiUrl } from '@/lib/api-base'
 import { cn } from '@/lib/utils'
@@ -68,6 +70,9 @@ export function SpacePlanComposer({
   const [destination, setDestination] = useState('')
   /** 目的地地图选点（新建计划时按地图挑一座城） */
   const [destPickerOpen, setDestPickerOpen] = useState(false)
+  /** 地图标记的城市/景点（新建计划时收集，保存后落成计划块） */
+  const [spots, setSpots] = useState<PlaceRef[]>([])
+  const [spotPickerOpen, setSpotPickerOpen] = useState(false)
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [budget, setBudget] = useState('')
@@ -184,6 +189,38 @@ export function SpacePlanComposer({
         const patchJson = await patchRes.json().catch(() => ({}))
         if (patchRes.ok && patchJson.plan) saved = patchJson.plan as SpacePlan
       }
+      // 新建时把「地图标记」的城市/景点落成计划块（按天轮转分配；失败不阻塞保存）
+      if (!editing && saved && spots.length > 0) {
+        try {
+          const detailRes = await fetch(apiUrl('/api/spaces/' + spaceId + '/plans/' + saved.id), { credentials: 'include' })
+          const detail = (await detailRes.json().catch(() => null)) as { days?: Array<{ id: number }> } | null
+          const days = Array.isArray(detail?.days) ? detail.days : []
+          if (days.length > 0) {
+            let created = 0
+            for (let index = 0; index < spots.length; index += 1) {
+              const spot = spots[index]
+              const day = days[index % days.length]
+              const itemRes = await fetch(apiUrl('/api/spaces/' + spaceId + '/plans/' + saved.id + '/items'), {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  dayId: day.id,
+                  kind: 'SPOT',
+                  title: spot.name,
+                  place: spot.name,
+                  lat: spot.lat,
+                  lng: spot.lng,
+                }),
+              })
+              if (itemRes.ok) created += 1
+            }
+            if (created > 0) toast.success('已把 ' + created + ' 处地图标记放进计划')
+          }
+        } catch {
+          // 地图标记落块失败不影响计划本身保存
+        }
+      }
       if (saved) onSaved?.(saved)
       toast.success(editing ? '计划已更新' : '计划已发起，叫上伙伴一起填清单吧')
       onClose()
@@ -254,7 +291,63 @@ export function SpacePlanComposer({
               placeholder="例如：云南 · 大理"
               maxLength={200}
             />
-            <div className="mt-1 flex justify-end">
+            {/* 地图标记：选城市/景点 → 地图上带编号标记 → 保存计划时落成块 */}
+          <div className="mt-2 rounded-[14px] border border-[var(--m-line)] bg-[var(--m-surface-2)] p-2.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[13px] font-semibold text-[var(--m-text)]">地图标记</span>
+              <span className="text-[11px] text-[var(--m-muted)]">
+                {spots.length > 0 ? '已标记 ' + spots.length + ' 处' : '把想去的城市/景点标在地图上'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setSpotPickerOpen(true)}
+                className="ml-auto inline-flex h-8 items-center gap-1 rounded-full bg-[var(--m-surface-solid)] px-3 text-[13px] font-semibold text-[var(--m-accent-strong)]"
+              >
+                <Icon icon={MapPin} size="sm" />
+                {spots.length > 0 ? '继续添加' : '开始标记'}
+              </button>
+            </div>
+            {spots.length > 0 && (
+              <>
+                <div className="mt-2">
+                  <TripRouteMap places={spots} heightClass="h-[150px]" zoom={10} ariaLabel="计划标记地图" />
+                </div>
+                <ul className="mt-2 flex flex-wrap gap-1.5">
+                  {spots.map((spot, index) => (
+                    <li key={spot.name + spot.lat + spot.lng} className="inline-flex items-center gap-1 rounded-full border border-[var(--m-line)] bg-[var(--m-surface-solid)] pl-2 pr-1 text-[13px] text-[var(--m-text)]">
+                      <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--m-accent-strong)] text-[11px] font-bold text-[var(--m-on-accent)]">
+                        {index + 1}
+                      </span>
+                      <span className="max-w-[128px] truncate">{spot.name}</span>
+                      <button
+                        type="button"
+                        aria-label={'移除 ' + spot.name}
+                        onClick={() => setSpots((prev) => prev.filter((_, i) => i !== index))}
+                        className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[var(--m-muted)]"
+                      >
+                        ✕
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1.5 text-[11px] leading-[16px] text-[var(--m-faint)]">
+                  保存后这些标记会变成计划里的景点块，按天自动分配；之后在计划详情里可继续补时间和花销。
+                </p>
+              </>
+            )}
+            <PlacePickerSheet
+              open={spotPickerOpen}
+              onClose={() => setSpotPickerOpen(false)}
+              onSelect={(place) =>
+                setSpots((prev) =>
+                  prev.some((item) => item.lat === place.lat && item.lng === place.lng) ? prev : [...prev, place],
+                )
+              }
+              title="地图标记"
+            />
+          </div>
+
+          <div className="mt-1 flex justify-end">
               <button
                 type="button"
                 onClick={() => setDestPickerOpen(true)}

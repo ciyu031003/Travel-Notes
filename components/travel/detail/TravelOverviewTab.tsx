@@ -121,7 +121,7 @@ export default function TravelOverviewTab({
       )}
 
       {/* 足迹地图（P1/P3）：有 key 走实时地图，无 key/离线自动降级为离线示意图 */}
-      <TripMapCard location={travel.location} />
+      <TripMapCard location={travel.location} visited={travel.status === 'COMPLETED'} />
 
       {/* 相册横滑 */}
       {photos.length > 0 && (
