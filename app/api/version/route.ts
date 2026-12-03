@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.27：新建旅行计划/记录支持地图选点——计划块落库坐标、计划详情新增「路线地图」（编号点位+连线，可折叠、可地图加一处）；新建计划目的地可选点，新建记录直接显示目的地地图预览；离线自动降级为离线路线示意图。',
+    changelog: process.env.APP_CHANGELOG || '1.30.28：离线地图打卡——已完成的旅行/行程块会在地图上插旗并放庆祝粒子；新建旅行计划时可在「地图标记」里连续选城市和景点（编号标记），保存后自动落成计划块并按天分配，计划详情路线图直接看得动线。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
