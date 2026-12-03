@@ -13,6 +13,8 @@ import DateRangePicker from './DateRangePicker'
 import { apiUrl } from '@/lib/api-base'
 import { useTravelDraft } from '@/hooks/use-travel-draft'
 import PlacePickerSheet from '@/components/map/PlacePickerSheet'
+import TripRouteMap from '@/components/map/TripRouteMap'
+import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
 import {
   COMMON_RELATIONS,
   MAX_COMPANIONS,
@@ -602,6 +604,25 @@ export default function TravelComposerForm({
                   <span aria-hidden="true">›</span>
                 </button>
               </div>
+
+              {/*
+                地图预览（记录页）：目的地一落到具体城市，就把位置画在图上 ——
+                「新建旅行记录」也能按地图选点确认去哪，而不是只有一行文字。
+              */}
+              {(() => {
+                const previewPlace = draft.location ? resolvePlaceFromLocationText(draft.location) : null
+                if (!previewPlace) return null
+                return (
+                  <div className="mt-2">
+                    <TripRouteMap
+                      places={[previewPlace]}
+                      heightClass="h-[132px]"
+                      zoom={10}
+                      ariaLabel={'旅行目的地：' + previewPlace.name}
+                    />
+                  </div>
+                )
+              })()}
 
               {/* 联想：用既有城市库（与画册 findCityByName 同一份数据） */}
               <AnimatePresence initial={false}>

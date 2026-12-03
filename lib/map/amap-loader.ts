@@ -26,6 +26,8 @@ export interface AmapMapLike {
   setZoomAndCenter(zoom: number, center: [number, number]): void
   setCenter(center: [number, number]): void
   on(event: string, handler: (...args: unknown[]) => void): void
+  /** 把全部 overlay 收进视野（多点路线时用）；老版本可能没有 */
+  setFitView?(overlays?: unknown[], immediately?: boolean, avoid?: number[], maxZoom?: number): void
   /** 2.0 支持；老版本可能没有，调用处用可选链兜底 */
   setMapStyle?(style: string): void
   /** 控制旋转/俯仰/动画开关（低端机锁 2D 时用） */
@@ -44,6 +46,8 @@ export interface AmapNamespace {
   Map: new (container: HTMLElement | string, options?: Record<string, unknown>) => AmapMapLike
   Marker: new (options?: Record<string, unknown>) => AmapMarkerLike
   plugin?: (names: string | string[], ready: () => void) => void
+  /** 折线（地图路线）；老版本 SDK 可能没有，调用处用 typeof 判断 */
+  Polyline?: new (options?: Record<string, unknown>) => { setMap(map: unknown): void; setPath(path: Array<[number, number]>): void }
 }
 
 export interface AmapLoaderConfig {

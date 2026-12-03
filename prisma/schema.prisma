@@ -1118,6 +1118,10 @@ model SpacePlanItem {
   endAt     DateTime?         @db.Timestamp(3)
   title     String            @db.VarChar(200)
   place     String?           @db.VarChar(200)
+  /// 地图选点坐标（GCJ-02，与 Location/Travel 同口径）：地图规划里点选的位置。
+  /// 可空：手输地点/老数据没有坐标，地图按 place 文本走本地城市表兜底。
+  lat       Float?
+  lng       Float?
   /// 金额用分（与 Expense 一致）；null = 未填
   costCents Int?
   note      String?           @db.Text

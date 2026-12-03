@@ -72,6 +72,9 @@ export interface PlanItemRow {
   endAt: string | null
   title: string
   place: string | null
+  /** 地图选点坐标（GCJ-02）；老数据/手输地点为 null（按 place 文本兜底） */
+  lat: number | null
+  lng: number | null
   /** 金额用分 */
   costCents: number | null
   note: string | null

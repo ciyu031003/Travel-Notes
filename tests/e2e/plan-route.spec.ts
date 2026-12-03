@@ -1,0 +1,82 @@
+import { test, expect, type Page } from '@playwright/test'
+
+/**
+ * 计划路线地图（P2）E2E
+ * 原则：不触网（高德脚本 stub），断言真实行为：
+ *  · 计划详情里的路线面板：有坐标的块 → 编号点位 + 连线；
+ *  · 无 Key / 远端关闭 → 离线路线示意图（同样编号）；
+ *  · 「地图加一处」→ 选点后进入路线（预览页验证回调链路）。
+ */
+
+const AMAP_STUB = `
+window.__amapInitCount = 0
+window.__amapMarkerCount = 0
+window.AMap = {
+  Map: class {
+    constructor(el) { window.__amapInitCount += 1; this.el = el }
+    add() {} remove() {} destroy() {} resize() {} setCenter() {} setCenter() {}
+    setMapStyle() {} setStatus() {} setZoomAndCenter() {} setFitView() {}
+    on(event, cb) { if (event === 'complete') setTimeout(cb, 20) }
+  },
+  Marker: class { constructor() { window.__amapMarkerCount += 1 } setMap() {} setPosition() {} on() {} },
+  Polyline: class { constructor() { window.__amapPolylineCount = (window.__amapPolylineCount || 0) + 1 } setMap() {} setPath() {} },
+}
+`
+
+async function stubFlags(page: Page, enabled: boolean) {
+  await page.route('**/api/map/flags', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ enabled, searchEnabled: false, regeoEnabled: false }),
+    }),
+  )
+}
+
+test.describe('计划路线地图', () => {
+  test('有坐标的块显示编号点位与路线，可折叠', async ({ page }) => {
+    await stubFlags(page, true)
+    await page.route('**/webapi.amap.com/**', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/javascript', body: AMAP_STUB }),
+    )
+    await page.goto('/dev/ui/plan-route')
+    const panels = page.locator('.plan-route-panel')
+    await expect(panels).toHaveCount(2)
+    const first = panels.first()
+    await expect(first.getByText('路线地图')).toBeVisible()
+    await expect(first.getByText('3 处')).toBeVisible()
+    await expect(first.getByTestId('trip-route-map')).toBeVisible()
+    // 编号点位/路线：stub 不渲染 custom content，改为断言 SDK 调用次数
+    // （两个面板都会挂地图：3+3 个 marker、2 条路线）
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __amapMarkerCount?: number }).__amapMarkerCount || 0)).toBeGreaterThanOrEqual(3)
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __amapPolylineCount?: number }).__amapPolylineCount || 0)).toBeGreaterThanOrEqual(1)
+    // 折叠后地图消失、再展开回来
+    await first.locator('.plan-route-toggle').click()
+    await expect(first.getByTestId('trip-route-map')).toHaveCount(0)
+    await first.locator('.plan-route-toggle').click()
+    await expect(first.getByTestId('trip-route-map')).toBeVisible()
+  })
+
+  test('无 Key / 远端关闭时显示离线路线示意图', async ({ page }) => {
+    await stubFlags(page, false)
+    await page.goto('/dev/ui/plan-route')
+    const panels = page.locator('.plan-route-panel')
+    await expect(panels.first().getByTestId('trip-route-map')).toBeVisible()
+    await expect(panels.first().getByText('离线路线示意图')).toBeVisible()
+    await expect(panels.first().getByTestId('trip-offline-map')).toBeVisible()
+  })
+
+  test('地图加一处：选点后加入路线（预览页回调）', async ({ page }) => {
+    await stubFlags(page, false)
+    await page.goto('/dev/ui/plan-route')
+    const first = page.locator('.plan-route-panel').first()
+    await first.getByRole('button', { name: /地图加一处/ }).click()
+    const dialog = page.getByRole('dialog')
+    await expect(dialog).toBeVisible()
+    await dialog.getByRole('textbox').fill('大理')
+    await expect(dialog.getByText('本地城市（离线可用）')).toBeVisible()
+    await dialog.getByRole('button', { name: /^大理/ }).first().click()
+    await expect(dialog).toHaveCount(0)
+    await expect(first.getByText('4 处')).toBeVisible()
+  })
+})

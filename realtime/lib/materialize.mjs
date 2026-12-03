@@ -28,6 +28,13 @@ const toFiniteIntOrNull = (value) => {
   return toFiniteInt(value);
 };
 
+/** 可空浮点（地图坐标）：没有坐标时保持 null，不能被 Number(null)=0 误判成 0 度 */
+const toFiniteNumberOrNull = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.round(n * 1e6) / 1e6 : null;
+};
+
 const toTrimmedStringOrNull = (value) => {
   if (value == null) return null;
   const s = String(value);
@@ -143,6 +150,9 @@ export function materializeDoc(doc) {
       endAt: dateToString(item.endAt),
       title: textOf(item.title),
       place: asTextOrNull(item.place),
+      // 地图选点坐标（GCJ-02）：地图规划里点选的位置；老文档没有这两个键 → null
+      lat: toFiniteNumberOrNull(item.lat),
+      lng: toFiniteNumberOrNull(item.lng),
       costCents: toFiniteIntOrNull(item.costCents),
       note: asTextOrNull(item.note),
       done: item.done === true,

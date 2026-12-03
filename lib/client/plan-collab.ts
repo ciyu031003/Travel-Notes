@@ -101,6 +101,8 @@ function itemToYMap(item: PlanItemRow): Y.Map<unknown> {
   map.set('endAt', item.endAt)
   map.set('title', makeText(item.title || ''))
   map.set('place', makeText(item.place || ''))
+  map.set('lat', item.lat ?? null)
+  map.set('lng', item.lng ?? null)
   map.set('note', makeText(item.note || ''))
   map.set('costCents', item.costCents)
   // 票务明细按 JSON 字符串存（Y.Map 值是普适标量/对象都行，但统一成字符串便于比较与兼容旧客户端）
@@ -125,6 +127,8 @@ function syncMapFromRow(map: Y.Map<unknown>, row: PlanItemRow, forceText: boolea
   setIfChanged('kind', row.kind)
   setIfChanged('startAt', row.startAt)
   setIfChanged('endAt', row.endAt)
+  setIfChanged('lat', row.lat ?? null)
+  setIfChanged('lng', row.lng ?? null)
   setIfChanged('costCents', row.costCents)
   setIfChanged('detail', detailKey(row.detail))
   setIfChanged('done', row.done === true)
@@ -464,6 +468,8 @@ export class PlanCollabClient {
       endAt: stringOrNull(map.get('endAt')),
       title: textOf(map.get('title')),
       place: stringOrNull(textOf(map.get('place'))) === null ? null : textOf(map.get('place')),
+      lat: numberOrNull(map.get('lat')),
+      lng: numberOrNull(map.get('lng')),
       costCents: numberOrNull(map.get('costCents')),
       note: stringOrNull(textOf(map.get('note'))),
       detail: normalizePlanItemDetail(map.get('detail')),

@@ -17,9 +17,18 @@ import type { PlaceRef } from '@/lib/map/types'
 export default function TripOfflineMap({
   places,
   className = '',
+  numbered = false,
+  showRoute = false,
+  focus = false,
 }: {
   places: PlaceRef[]
   className?: string
+  /** 聚焦点位：按点位包围盒裁剪视野（路线图用；默认显示整张中国图） */
+  focus?: boolean
+  /** 编号点位（1..N）：计划路线/多地点时用 */
+  numbered?: boolean
+  /** 是否按顺序连线成路线 */
+  showRoute?: boolean
 }) {
   const artifact = useMapArtifact()
   const { pinned, unpinned } = useMemo(
@@ -31,6 +40,26 @@ export default function TripOfflineMap({
   /** 地图产物坐标系：按 viewBox 短边缩放字号，避免不同屏幕下标签忽大忽小 */
   const fontSize = artifact ? Math.max(11, Math.round(artifact.viewBox.w * 0.016)) : 12
 
+  /** 聚焦视野：把点位包围盒裁出来（最小 240×180 图单位），城市级路线才不会挤成一点 */
+  const viewBox = (() => {
+    if (!artifact) return '0 0 1000 800'
+    const { w, h } = artifact.viewBox
+    if (!focus || pinned.length === 0) return '0 0 ' + w + ' ' + h
+    const xs = pinned.map(({ city }) => city.x)
+    const ys = pinned.map(({ city }) => city.y)
+    const minX = Math.min(...xs)
+    const maxX = Math.max(...xs)
+    const minY = Math.min(...ys)
+    const maxY = Math.max(...ys)
+    const padX = Math.max(120, (maxX - minX) * 0.6)
+    const padY = Math.max(90, (maxY - minY) * 0.6)
+    const left = Math.max(0, minX - padX)
+    const top = Math.max(0, minY - padY)
+    const width = Math.min(w - left, Math.max(240, maxX - minX + padX * 2))
+    const height = Math.min(h - top, Math.max(180, maxY - minY + padY * 2))
+    return left + ' ' + top + ' ' + width + ' ' + height
+  })()
+
   return (
     <div
       className={'relative h-full w-full overflow-hidden bg-[var(--m-surface-2)] ' + className}
@@ -38,7 +67,7 @@ export default function TripOfflineMap({
     >
       {artifact ? (
         <svg
-          viewBox={'0 0 ' + artifact.viewBox.w + ' ' + artifact.viewBox.h}
+          viewBox={viewBox}
           className="h-full w-full"
           preserveAspectRatio="xMidYMid meet"
           aria-hidden="true"
@@ -53,14 +82,39 @@ export default function TripOfflineMap({
               strokeLinejoin="round"
             />
           ))}
-          {pinned.map(({ place, city }) => (
+          {showRoute && pinned.length >= 2 && (
+            <polyline
+              points={pinned.map(({ city }) => city.x + ',' + city.y).join(' ')}
+              fill="none"
+              stroke="var(--m-accent)"
+              strokeWidth={2.6}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeDasharray="6 5"
+              opacity={0.65}
+            />
+          )}
+          {pinned.map(({ place, city }, index) => (
             <g key={place.name + city.id}>
               <circle cx={city.x} cy={city.y} r={16} fill="var(--m-accent)" opacity={0.12} />
               <circle cx={city.x} cy={city.y} r={10} fill="var(--m-accent)" opacity={0.18} />
-              <circle cx={city.x} cy={city.y} r={5.2} fill="var(--m-accent-strong)" stroke="var(--m-surface-solid)" strokeWidth={1.6} />
+              <circle cx={city.x} cy={city.y} r={numbered ? 9 : 5.2} fill="var(--m-accent-strong)" stroke="var(--m-surface-solid)" strokeWidth={1.6} />
+              {numbered && (
+                <text
+                  x={city.x}
+                  y={city.y + 3.2}
+                  textAnchor="middle"
+                  fontSize={10}
+                  fontWeight={700}
+                  fill="var(--m-on-accent)"
+                >
+                  {index + 1}
+                </text>
+              )}
               <text
-                x={city.x + 12}
-                y={city.y + 4}
+                x={focus ? city.x : city.x + (numbered ? 15 : 12)}
+                y={focus ? city.y + (index % 2 === 0 ? 30 : -22) : city.y + 4}
+                textAnchor={focus ? 'middle' : 'start'}
                 fontSize={fontSize}
                 fontWeight={600}
                 fill="var(--m-text)"
@@ -78,6 +132,13 @@ export default function TripOfflineMap({
         <div className="flex h-full items-center justify-center px-6 text-center text-[13px] text-[var(--m-muted)]">
           离线示意图准备中…
         </div>
+      )}
+
+      {/* 有地点但都没落点（离线只支持城市级）：给一句人话，而不是一张空图 */}
+      {places.length > 0 && pinned.length === 0 && (
+        <p className="pointer-events-none absolute inset-x-3 bottom-2 rounded-[10px] bg-[var(--m-surface-solid)]/92 px-2.5 py-1.5 text-center text-[11px] leading-[16px] text-[var(--m-muted)]">
+          离线示意图只支持城市级定位，联网后可看精确位置
+        </p>
       )}
 
       {/* 角标：明确这是离线示意图，避免被误认为「地图坏了」 */}

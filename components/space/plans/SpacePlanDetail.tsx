@@ -45,6 +45,9 @@ import {
 import { PlanOverviewHero } from './PlanOverviewHero'
 import { PlanDayTabs } from './PlanDayTabs'
 import { PlanDayTimeline } from './PlanDayTimeline'
+import PlanRoutePanel from './PlanRoutePanel'
+import PlacePickerSheet from '@/components/map/PlacePickerSheet'
+import type { PlaceRef } from '@/lib/map/types'
 import { PlanQuickAddSheet, type QuickAddSubmission } from './PlanQuickAdd'
 import { PlanItemEditor } from './PlanItemEditor'
 import { PlanConvertCard } from './PlanConvertCard'
@@ -194,6 +197,8 @@ function PlanDetailBody({
   const [editorItemId, setEditorItemId] = useState<number | null>(null)
   const [composerOpen, setComposerOpen] = useState(false)
   const [quickAddOpen, setQuickAddOpen] = useState(false)
+  /** 地图选点（计划块）：选一处 → 直接生成一块（place/坐标一起写入） */
+  const [routePickerOpen, setRoutePickerOpen] = useState(false)
   const [quickAddBusy, setQuickAddBusy] = useState(false)
   const editorOpenTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
@@ -308,6 +313,27 @@ function PlanDetailBody({
       toast.error(errorMessageOf(err, '添加失败'))
     } finally {
       setQuickAddBusy(false)
+    }
+  }
+
+  /** 地图加一处：选点后直接建块（place/title/坐标一起写），多人实时一致 */
+  const addPlaceFromMap = async (place: PlaceRef) => {
+    if (!activeDay) return
+    setAdding(true)
+    try {
+      await store.createItem({
+        dayId: activeDay.id,
+        kind: 'SPOT',
+        title: place.name,
+        place: place.name,
+        lat: place.lat,
+        lng: place.lng,
+      })
+      toast.success('已用地图记下「' + place.name + '」')
+    } catch (err) {
+      toast.error(errorMessageOf(err, '地图选点失败'))
+    } finally {
+      setAdding(false)
     }
   }
 
@@ -490,6 +516,8 @@ function PlanDetailBody({
                       </div>
                     </div>
 
+                    <PlanRoutePanel items={items} canEdit={canEdit} onAddPlace={() => setRoutePickerOpen(true)} />
+
                     <PlanDayTimeline
                       items={items}
                       days={days}
@@ -548,6 +576,13 @@ function PlanDetailBody({
 
       {canEdit && (
         <>
+          <PlacePickerSheet
+            open={routePickerOpen}
+            onClose={() => setRoutePickerOpen(false)}
+            onSelect={(place) => void addPlaceFromMap(place)}
+            title="地图选一处"
+            initialQuery={activeDay?.title || ''}
+          />
           <PlanItemEditor
             open={editorItemId != null}
             itemId={editorItemId}

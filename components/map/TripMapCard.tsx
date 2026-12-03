@@ -6,6 +6,7 @@ import { Icon } from '@/components/mobile/Icon'
 import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
 import { useMapCapabilities } from '@/lib/map/use-map-capabilities'
 import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
+import { useOnlineStatus } from '@/lib/map/use-online-status'
 import type { MapMarker, PlaceRef } from '@/lib/map/types'
 import AmapView from './AmapView'
 import TripOfflineMap from './TripOfflineMap'
@@ -15,23 +16,6 @@ import TripOfflineMap from './TripOfflineMap'
  * 移动端 180px（总览一屏能看到地图 + 下一块），桌面 220px。
  */
 const MAP_HEIGHT_CLASS = 'h-[180px] md:h-[220px]'
-
-/** 在线状态（离线时直接用自有示意图，不再等 SDK 加载失败） */
-function useOnlineStatus(): boolean {
-  const [online, setOnline] = useState(true)
-  useEffect(() => {
-    if (typeof navigator === 'undefined') return
-    const sync = () => setOnline(navigator.onLine !== false)
-    sync()
-    window.addEventListener('online', sync)
-    window.addEventListener('offline', sync)
-    return () => {
-      window.removeEventListener('online', sync)
-      window.removeEventListener('offline', sync)
-    }
-  }, [])
-  return online
-}
 
 /**
  * 旅行地图卡（P1，2026-12-03 UI 巡检改版）

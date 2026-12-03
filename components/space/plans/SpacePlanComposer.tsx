@@ -6,6 +6,7 @@ import { Icon } from '@/components/mobile/Icon'
 import { Button } from '@/components/mobile/Button'
 import { BottomSheet } from '@/components/mobile/BottomSheet'
 import { Field, FieldTextarea, FieldSelect } from '@/components/mobile/Field'
+import PlacePickerSheet from '@/components/map/PlacePickerSheet'
 import { toast } from '@/lib/mobile/toast-store'
 import { apiUrl } from '@/lib/api-base'
 import { cn } from '@/lib/utils'
@@ -65,6 +66,8 @@ export function SpacePlanComposer({
   const editing = Boolean(plan)
   const [title, setTitle] = useState('')
   const [destination, setDestination] = useState('')
+  /** 目的地地图选点（新建计划时按地图挑一座城） */
+  const [destPickerOpen, setDestPickerOpen] = useState(false)
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [budget, setBudget] = useState('')
@@ -250,6 +253,24 @@ export function SpacePlanComposer({
               onChange={(e) => setDestination(e.target.value)}
               placeholder="例如：云南 · 大理"
               maxLength={200}
+            />
+            <div className="mt-1 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setDestPickerOpen(true)}
+                className="inline-flex h-8 items-center gap-1 rounded-full px-2 text-[13px] font-semibold text-[var(--m-accent-strong)]"
+              >
+                <Icon icon={MapPin} size="sm" />
+                地图选目的地
+                <span aria-hidden="true">›</span>
+              </button>
+            </div>
+            <PlacePickerSheet
+              open={destPickerOpen}
+              onClose={() => setDestPickerOpen(false)}
+              onSelect={(place) => setDestination(place.name)}
+              initialQuery={destination}
+              title="地图选目的地"
             />
             <Field
               label="出发地"

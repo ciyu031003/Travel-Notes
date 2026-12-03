@@ -47,6 +47,9 @@ export interface SpacePlanItemRecord {
   endAt: string | null
   title: string
   place: string | null
+  /** 地图选点坐标（GCJ-02）；null = 没有坐标，按 place 文本兜底 */
+  lat: number | null
+  lng: number | null
   /** 金额用分 */
   costCents: number | null
   note: string | null
@@ -211,6 +214,8 @@ const ITEM_SELECT = {
   endAt: true,
   title: true,
   place: true,
+  lat: true,
+  lng: true,
   costCents: true,
   note: true,
   detail: true,
@@ -250,6 +255,8 @@ function serializeItem(row: ItemRow): SpacePlanItemRecord {
     endAt: toIsoOrNull(row.endAt),
     title: row.title,
     place: row.place ?? null,
+    lat: row.lat ?? null,
+    lng: row.lng ?? null,
     costCents: row.costCents ?? null,
     note: row.note ?? null,
     detail: normalizePlanItemDetail(row.detail),
@@ -290,6 +297,8 @@ export interface ItemCreateData {
   endAt: Date | null
   title: string
   place: string | null
+  lat?: number | null
+  lng?: number | null
   costCents: number | null
   note: string | null
   /** 交通 / 票务明细（null = 清空；undefined = 不写） */
@@ -304,6 +313,8 @@ export interface ItemUpdateData {
   startAt?: Date | null
   endAt?: Date | null
   place?: string | null
+  lat?: number | null
+  lng?: number | null
   costCents?: number | null
   note?: string | null
   detail?: PlanItemDetail | null
@@ -336,6 +347,8 @@ export interface MaterializedItemInput {
   endAt?: string | null
   title?: string | null
   place?: string | null
+  lat?: number | null
+  lng?: number | null
   costCents?: number | null
   note?: string | null
   /** 交通票务明细：JSON 值或 JSON 字符串（Yjs 里按字符串存，兼容老客户端缺省） */
@@ -541,6 +554,8 @@ export class PrismaSpacePlanCollabRepository {
           endAt: data.endAt,
           title: data.title,
           place: data.place,
+          lat: data.lat ?? null,
+          lng: data.lng ?? null,
           costCents: data.costCents,
           note: data.note,
           ...(data.detail === undefined ? {} : { detail: toDetailJson(data.detail) }),
@@ -580,6 +595,8 @@ export class PrismaSpacePlanCollabRepository {
       if (patch.startAt !== undefined) data.startAt = patch.startAt
       if (patch.endAt !== undefined) data.endAt = patch.endAt
       if (patch.place !== undefined) data.place = patch.place
+      if (patch.lat !== undefined) data.lat = patch.lat
+      if (patch.lng !== undefined) data.lng = patch.lng
       if (patch.costCents !== undefined) data.costCents = patch.costCents
       if (patch.note !== undefined) data.note = patch.note
       // JSON 列：null 必须用 Prisma.DbNull 才会真正写 NULL（否则被当成 JSON 的 null 值）
@@ -1183,6 +1200,8 @@ export class PrismaSpacePlanCollabRepository {
         endAt: toDateOrNull(incoming.endAt),
         title: (asText(incoming.title, 200) ?? '待定').slice(0, 200),
         place: asText(incoming.place, 200),
+        ...(typeof incoming.lat === 'number' && Number.isFinite(incoming.lat) ? { lat: incoming.lat } : {}),
+        ...(typeof incoming.lng === 'number' && Number.isFinite(incoming.lng) ? { lng: incoming.lng } : {}),
         costCents: asInt(incoming.costCents),
         note: asText(incoming.note, 5000),
         ...(incomingDetail === undefined ? {} : { detail: toDetailJson(incomingDetail) }),

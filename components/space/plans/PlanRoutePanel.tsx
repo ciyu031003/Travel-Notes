@@ -1,0 +1,74 @@
+'use client'
+
+import { useState } from 'react'
+import { MapPin, Plus, Sparkles } from '@/lib/mobile/icon-system'
+import { Icon } from '@/components/mobile/Icon'
+import { planRouteOf } from '@/lib/map/plan-route'
+import type { PlaceRef } from '@/lib/map/types'
+import TripRouteMap from '@/components/map/TripRouteMap'
+import type { PlanItemRow } from '@/lib/client/plan-collab-types'
+
+/**
+ * 计划路线地图（计划详情 · 当天）
+ * ============================================================================
+ * 参考「行程地图」的样式：编号点位 + 顺序连线，一眼看出这一天的动线。
+ *  · 点位来自块的落库坐标（地图选点），老数据按 place 文本用本地城市表兜底；
+ *  · 地图可折叠（默认展开，避免占满首屏）；
+ *  · 编辑者可「地图加一处」：选点后直接生成一块（place/title/坐标一起写入）。
+ */
+export default function PlanRoutePanel({
+  items,
+  canEdit,
+  onAddPlace,
+}: {
+  items: readonly PlanItemRow[]
+  canEdit: boolean
+  onAddPlace: () => void
+}) {
+  const [collapsed, setCollapsed] = useState(false)
+  const { places, unresolved } = planRouteOf(items)
+
+  return (
+    <section className="plan-route-panel" aria-label="当天路线地图">
+      <div className="plan-route-head">
+        <span className="plan-route-title">
+          <Icon icon={MapPin} size="sm" className="text-[var(--m-accent-strong)]" />
+          路线地图
+        </span>
+        <span className="plan-route-meta">
+          {places.length > 0 ? places.length + ' 处' : '还没有可定位的地点'}
+          {unresolved.length > 0 ? ' · ' + unresolved.length + ' 处未定位' : ''}
+        </span>
+        <div className="plan-route-actions">
+          {canEdit && (
+            <button type="button" className="plan-route-add" onClick={onAddPlace}>
+              <Icon icon={Plus} size="sm" />
+              地图加一处
+            </button>
+          )}
+          <button
+            type="button"
+            className="plan-route-toggle"
+            onClick={() => setCollapsed((value) => !value)}
+            aria-expanded={!collapsed}
+          >
+            {collapsed ? '展开' : '收起'}
+          </button>
+        </div>
+      </div>
+
+      {!collapsed && (
+        <div className="plan-route-body">
+          {places.length > 0 ? (
+            <TripRouteMap places={places} heightClass="h-[176px]" ariaLabel="当天路线地图" />
+          ) : (
+            <div className="plan-route-empty">
+              <Icon icon={Sparkles} size="lg" tone="faint" />
+              <p>这一天还没有地点。点「地图加一处」，在地图上选个位置就能记进来。</p>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  )
+}

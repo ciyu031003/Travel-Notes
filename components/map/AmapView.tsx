@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadAmap, type AmapMapLike, type AmapMarkerLike, type AmapNamespace } from '@/lib/map/amap-loader'
 import { recordMonthlyUsage } from '@/lib/map/quota-guard'
+import { routeMarkerContent, routeStrokeColor } from '@/lib/map/route-style'
 import type { MapMarker } from '@/lib/map/types'
 
 /** 地图渲染超时（毫秒）：Key/白名单/网络/瓦片任一环失败时 new Map 通常不抛错只白屏，必须自己兜底 */
@@ -29,6 +30,8 @@ export default function AmapView({
   onReady,
   onFailed,
   onMapClick,
+  numbered = false,
+  polyline = [],
   ariaLabel = '旅行地图',
 }: {
   center: { lat: number; lng: number }
@@ -41,12 +44,17 @@ export default function AmapView({
   onFailed?: (reason: string) => void
   /** 点击地图选点（P2：地点选择抽屉「在地图上点选」） */
   onMapClick?: (point: { lat: number; lng: number }) => void
+  /** 编号点位（1..N，计划路线/多地点时用） */
+  numbered?: boolean
+  /** 路线折线：点位按顺序连线（≥2 个才画） */
+  polyline?: Array<{ lat: number; lng: number }>
   ariaLabel?: string
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<AmapMapLike | null>(null)
   const amapRef = useRef<AmapNamespace | null>(null)
   const markerRefs = useRef<AmapMarkerLike[]>([])
+  const lineRef = useRef<{ setMap(map: unknown): void } | null>(null)
   const [ready, setReady] = useState(false)
   const onReadyRef = useRef(onReady)
   const onFailedRef = useRef(onFailed)
@@ -134,6 +142,12 @@ export default function AmapView({
       observer?.disconnect()
       markerRefs.current = []
       try {
+        lineRef.current?.setMap(null)
+        lineRef.current = null
+      } catch {
+        // 忽略
+      }
+      try {
         mapRef.current?.destroy()
       } catch {
         // 忽略
@@ -187,20 +201,53 @@ export default function AmapView({
       // 忽略
     }
     markerRefs.current = []
-    for (const item of markers) {
+    markers.forEach((item, index) => {
       try {
         const marker = new amap.Marker({
           position: [item.place.lng, item.place.lat],
           title: item.label || item.place.name,
           anchor: 'bottom-center',
+          ...(numbered ? { content: routeMarkerContent(index), offset: [0, 0] } : {}),
         })
         marker.setMap(map)
         markerRefs.current.push(marker)
       } catch {
         // 单个 marker 失败不影响其它
       }
+    })
+
+    // 路线折线：只在 ≥2 点时画；颜色跟随主题 accent（在浏览器里解析 CSS 变量）
+    try {
+      lineRef.current?.setMap(null)
+      lineRef.current = null
+      if (polyline.length >= 2 && typeof amap.Polyline === 'function') {
+        const accent =
+          typeof window !== 'undefined'
+            ? getComputedStyle(document.documentElement).getPropertyValue('--m-accent-strong')
+            : null
+        const strokeColor = routeStrokeColor(accent)
+        const line = new amap.Polyline({
+          path: polyline.map((point) => [point.lng, point.lat]),
+          strokeColor,
+          strokeWeight: 4,
+          strokeOpacity: 0.85,
+          lineJoin: 'round',
+          lineCap: 'round',
+          showDir: true,
+        })
+        line.setMap(map)
+        lineRef.current = line
+        // 多点路线：请求地图把全部点位收进视野（AMap 的 setFitView 会考虑所有 overlay）
+        try {
+          map.setFitView?.()
+        } catch {
+          // 忽略
+        }
+      }
+    } catch {
+      // 折线失败不影响点位
     }
-  }, [ready, markers])
+  }, [ready, markers, numbered, polyline])
 
   return (
     <div

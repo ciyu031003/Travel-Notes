@@ -70,6 +70,9 @@ export interface PlanItemInput {
   kind?: string | null
   title?: string | null
   place?: string | null
+  /** 地图选点坐标（GCJ-02）；不传 = 不写，null = 清空 */
+  lat?: number | null
+  lng?: number | null
   costCents?: number | string | null
   note?: string | null
   /** 'YYYY-MM-DDTHH:mm'（墙上时间）或 ISO */
@@ -157,6 +160,17 @@ function normalizeOptionalText(value: unknown, max: number, label: string): stri
   if (!text) return null
   if (text.length > max) throw new PlanValidationError(`${label}最多 ${max} 个字符`)
   return text
+}
+
+/** 坐标（地图选点）：undefined = 不写；null/'' = 清空；其余必须是范围内的有限数字 */
+function normalizeCoord(value: unknown, label: string, limit: number): number | null | undefined {
+  if (value === undefined) return undefined
+  if (value === null || value === '') return null
+  const n = Number(value)
+  if (!Number.isFinite(n) || Math.abs(n) > limit) {
+    throw new PlanValidationError(label + '不合法（需在 ±' + limit + ' 以内）')
+  }
+  return Math.round(n * 1e6) / 1e6
 }
 
 function normalizeCostCents(value: unknown): number | null | undefined {
@@ -295,6 +309,8 @@ export class SpacePlanCollabService {
       endAt: normalizeTime(input.endAt, '结束时间') ?? null,
       title: String(title).slice(0, TITLE_MAX),
       place: normalizeOptionalText(input.place, PLACE_MAX, '地点') ?? null,
+      lat: normalizeCoord(input.lat, '纬度', 90),
+      lng: normalizeCoord(input.lng, '经度', 180),
       costCents: normalizeCostCents(input.costCents) ?? null,
       note: normalizeOptionalText(input.note, NOTE_MAX, '备注') ?? null,
       // 票务明细走白名单归一化：未知键被丢掉，超长文案截断，空对象 → null
@@ -325,6 +341,8 @@ export class SpacePlanCollabService {
       ...(input.startAt === undefined ? {} : { startAt: normalizeTime(input.startAt, '开始时间') ?? null }),
       ...(input.endAt === undefined ? {} : { endAt: normalizeTime(input.endAt, '结束时间') ?? null }),
       ...(input.place === undefined ? {} : { place: normalizeOptionalText(input.place, PLACE_MAX, '地点') ?? null }),
+      ...(input.lat === undefined ? {} : { lat: normalizeCoord(input.lat, '纬度', 90) }),
+      ...(input.lng === undefined ? {} : { lng: normalizeCoord(input.lng, '经度', 180) }),
       ...(input.costCents === undefined ? {} : { costCents: normalizeCostCents(input.costCents) ?? null }),
       ...(input.note === undefined ? {} : { note: normalizeOptionalText(input.note, NOTE_MAX, '备注') ?? null }),
       ...(input.detail === undefined ? {} : { detail: normalizePlanItemDetail(input.detail) }),

@@ -50,6 +50,9 @@ export interface UpdateItemPatch {
   kind?: PlanItemKind
   startAt?: string | null
   endAt?: string | null
+  /** 地图选点坐标（GCJ-02）；null = 清空 */
+  lat?: number | null
+  lng?: number | null
   costCents?: number | null
   /** 交通 / 票务明细（null = 清空） */
   detail?: PlanItemDetail | null
@@ -65,6 +68,9 @@ export interface CreateItemInput {
   endAt?: string | null
   costCents?: number | null
   place?: string | null
+  /** 地图选点坐标（GCJ-02） */
+  lat?: number | null
+  lng?: number | null
   note?: string | null
   detail?: PlanItemDetail | null
 }
@@ -549,6 +555,8 @@ export class PlanCollabStore {
       endAt: input.endAt ?? undefined,
       costCents: input.costCents ?? undefined,
       place: input.place ?? undefined,
+      lat: input.lat ?? undefined,
+      lng: input.lng ?? undefined,
       note: input.note ?? undefined,
       detail: input.detail,
     }

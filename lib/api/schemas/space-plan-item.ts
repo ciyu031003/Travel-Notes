@@ -52,6 +52,9 @@ export const CreatePlanItemSchema = z.object({
   startAt: NullableDateStringSchema.optional(),
   endAt: NullableDateStringSchema.optional(),
   place: z.string().trim().max(200, '地点最多 200 个字符').nullable().optional(),
+  /** 地图选点坐标（GCJ-02） */
+  lat: z.coerce.number().min(-90, '纬度不合法').max(90, '纬度不合法').nullable().optional(),
+  lng: z.coerce.number().min(-180, '经度不合法').max(180, '经度不合法').nullable().optional(),
   costCents: CostCentsSchema.optional(),
   note: z.string().max(5000, '备注最多 5000 个字符').nullable().optional(),
   detail: PlanItemDetailSchema.nullable().optional(),
@@ -67,6 +70,9 @@ export const UpdatePlanItemSchema = z.object({
   startAt: NullableDateStringSchema.optional(),
   endAt: NullableDateStringSchema.optional(),
   place: z.string().trim().max(200, '地点最多 200 个字符').nullable().optional(),
+  /** 地图选点坐标（GCJ-02） */
+  lat: z.coerce.number().min(-90, '纬度不合法').max(90, '纬度不合法').nullable().optional(),
+  lng: z.coerce.number().min(-180, '经度不合法').max(180, '经度不合法').nullable().optional(),
   costCents: CostCentsSchema.optional(),
   note: z.string().max(5000, '备注最多 5000 个字符').nullable().optional(),
   detail: PlanItemDetailSchema.nullable().optional(),

@@ -1907,3 +1907,83 @@ body.is-plan-dragging {
     display: none;
   }
 }
+
+/* ── 计划路线地图（参考「行程地图」：编号点位 + 连线） ─────────────────── */
+.plan-route-panel {
+  margin: 16px 0 4px;
+  border-radius: 18px;
+  border: 1px solid var(--ui-social-line, rgba(0, 0, 0, 0.08));
+  background: var(--ui-social-card, rgba(255, 255, 255, 0.72));
+  overflow: hidden;
+}
+.plan-route-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+}
+.plan-route-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ui-social-text);
+}
+.plan-route-meta {
+  font-size: 11px;
+  color: var(--ui-social-muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plan-route-actions {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+.plan-route-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--ui-space-accent-soft, rgba(192, 57, 95, 0.12));
+  color: var(--ui-space-accent-strong);
+  font-size: 11px;
+  font-weight: 600;
+}
+.plan-route-toggle {
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--ui-social-muted);
+  font-size: 11px;
+}
+.plan-route-body {
+  padding: 0 10px 10px;
+}
+.plan-route-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 132px;
+  padding: 18px 16px;
+  border-radius: 14px;
+  background: var(--ui-social-card-2, rgba(0, 0, 0, 0.04));
+  text-align: center;
+}
+.plan-route-empty p {
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ui-social-muted);
+}
