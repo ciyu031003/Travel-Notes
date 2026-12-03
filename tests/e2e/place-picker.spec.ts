@@ -8,6 +8,29 @@ import { test, expect, type Page } from '@playwright/test'
  *  · 远端降级（503）时给提示而不崩。
  */
 
+/** 假高德：Map 支持 click（测试里用 window.__amapClick 触发），不触网 */
+const AMAP_STUB = `
+window.__amapInitCount = 0
+window.AMap = {
+  Map: class {
+    constructor(el) { window.__amapInitCount += 1; this.el = el }
+    add() {} remove() {} destroy() {} resize() {} setCenter() {}
+    setMapStyle() {} setStatus() {} setZoomAndCenter() {}
+    on(event, cb) {
+      if (event === 'complete') setTimeout(cb, 20)
+      if (event === 'click') window.__amapClick = (lat, lng) => cb({ lnglat: { lat, lng } })
+    }
+  },
+  Marker: class { constructor() {} setMap() {} setPosition() {} on() {} },
+}
+`
+
+async function stubAmap(page: Page) {
+  await page.route('**/webapi.amap.com/**', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: AMAP_STUB }),
+  )
+}
+
 async function stubFlags(page: Page, searchEnabled: boolean) {
   await page.route('**/api/map/flags', (route) =>
     route.fulfill({
@@ -103,6 +126,48 @@ test.describe('地点选择抽屉', () => {
     await nearby.getByRole('button', { name: /崇圣寺三塔/ }).click()
     await expect(page.getByTestId('picked-place')).toContainText('崇圣寺三塔')
     await expect(page.getByTestId('picked-place')).toContainText('"source": "amap"')
+  })
+
+  test('抽屉内有地图，点击地图选点并确认回填（source=manual）', async ({ page }) => {
+    await stubFlags(page, true)
+    await stubAmap(page)
+    await page.route('**/api/map/regeo**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ result: { formattedAddress: '云南省大理市苍山路' }, degraded: false }),
+      }),
+    )
+    await page.goto('/dev/ui/place-picker')
+    await page.getByRole('button', { name: '打开地点选择' }).click()
+    const dialog = page.getByRole('dialog')
+    const map = page.getByTestId('picker-map')
+    await expect(map).toBeVisible()
+    await expect(map.locator('[data-amap-ready="1"]')).toBeVisible()
+    // 模拟点击地图（真实环境由 AMap 的 click 事件触发）
+    await page.evaluate(() => (window as unknown as { __amapClick?: (lat: number, lng: number) => void }).__amapClick?.(25.71, 100.16))
+    await expect(dialog.getByText('已选位置')).toBeVisible()
+    await expect(dialog.getByText('云南省大理市苍山路')).toBeVisible()
+    await dialog.getByRole('button', { name: '用这个位置' }).click()
+    await expect(page.getByTestId('picked-place')).toContainText('"source": "manual"')
+    await expect(page.getByTestId('picked-place')).toContainText('25.71')
+  })
+
+  test('无 Key / 远端关闭时抽屉里也要有地图（离线示意图）', async ({ page }) => {
+    // 注意：stubFlags 默认 enabled=true；这条要模拟「无 key / kill switch 关闭」
+    await page.route('**/api/map/flags', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ enabled: false, searchEnabled: false, regeoEnabled: false }),
+      }),
+    )
+    await page.goto('/dev/ui/place-picker')
+    await page.getByRole('button', { name: '打开地点选择' }).click()
+    const map = page.getByTestId('picker-map')
+    await expect(map).toBeVisible()
+    await expect(map.getByTestId('trip-offline-map')).toBeVisible()
+    await expect(map.getByText('离线示意图 · 仅城市定位')).toBeVisible()
   })
 
   test('远端降级（503）时给提示且可继续用本地结果', async ({ page }) => {

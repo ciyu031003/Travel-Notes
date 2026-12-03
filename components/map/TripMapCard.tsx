@@ -5,6 +5,7 @@ import { MapPin } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
 import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
 import { useMapCapabilities } from '@/lib/map/use-map-capabilities'
+import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
 import type { MapMarker, PlaceRef } from '@/lib/map/types'
 import AmapView from './AmapView'
 import TripOfflineMap from './TripOfflineMap'
@@ -30,27 +31,6 @@ function useOnlineStatus(): boolean {
     }
   }, [])
   return online
-}
-
-/** 读当前主题与低端机标记（html.dark / html.low-end），跟随 class 变化 */
-function useMapDisplayMode(): { dark: boolean; liteMode: boolean } {
-  const [mode, setMode] = useState({ dark: false, liteMode: false })
-
-  useEffect(() => {
-    if (typeof document === 'undefined') return
-    const root = document.documentElement
-    const read = () =>
-      setMode({
-        dark: root.classList.contains('dark'),
-        liteMode: root.classList.contains('low-end'),
-      })
-    read()
-    const observer = new MutationObserver(read)
-    observer.observe(root, { attributes: true, attributeFilter: ['class'] })
-    return () => observer.disconnect()
-  }, [])
-
-  return mode
 }
 
 /**

@@ -8,7 +8,10 @@ import { getAllCities } from '@/data/cities'
 import { apiUrl } from '@/lib/api-base'
 import { consumeSession, createSessionBudget, shouldDegrade, readMonthlyUsage, recordMonthlyUsage, DEFAULT_MONTHLY_LIMITS } from '@/lib/map/quota-guard'
 import { useMapCapabilities } from '@/lib/map/use-map-capabilities'
-import type { PlaceRef } from '@/lib/map/types'
+import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
+import AmapView from './AmapView'
+import TripOfflineMap from './TripOfflineMap'
+import type { MapMarker, PlaceRef } from '@/lib/map/types'
 
 /** 远端检索最少字数（高德关键字搜索 <2 字意义不大，也浪费配额） */
 const MIN_QUERY = 2
@@ -16,6 +19,10 @@ const MIN_QUERY = 2
 const DEBOUNCE_MS = 400
 /** 本地城市表最多展示条数 */
 const LOCAL_LIMIT = 8
+/** 抽屉内地图高度（与地图卡同一起伏节奏） */
+const PICKER_MAP_HEIGHT_CLASS = 'h-[168px]'
+/** 无焦点时的全国视野中心（GCJ-02） */
+const CHINA_CENTER = { lat: 34.5, lng: 104.5 }
 
 interface RemotePlace {
   id: string
@@ -45,6 +52,19 @@ function localPlaces(query: string): PlaceRef[] {
     }))
 }
 
+/** 初始输入 → 本地城市焦点（0 配额，用于打开抽屉时地图对准城市） */
+function resolveCityFocus(text: string): PlaceRef | null {
+  const q = text.trim()
+  if (!q) return null
+  const all = getAllCities()
+  const hit =
+    all.find((city) => city.name === q) ||
+    all.find((city) => q.startsWith(city.name)) ||
+    all.find((city) => q.includes(city.name))
+  if (!hit) return null
+  return { name: hit.name, lat: hit.lat, lng: hit.lng, coordSys: 'gcj02', source: 'city', city: hit.name }
+}
+
 /**
  * 地点选择抽屉（P2）
  * ============================================================================
@@ -71,6 +91,8 @@ export default function PlacePickerSheet({
   title?: string
 }) {
   const { capabilities } = useMapCapabilities()
+  // 注意：不要把这个 hook 的返回值再 setState（每次渲染新对象 → effect 死循环）；直接用
+  const displayMode = useMapDisplayMode()
   const [query, setQuery] = useState(initialQuery)
   const [remote, setRemote] = useState<RemotePlace[]>([])
   const [loading, setLoading] = useState(false)
@@ -78,6 +100,11 @@ export default function PlacePickerSheet({
   const budgetRef = useRef(createSessionBudget())
   const requestSeqRef = useRef(0)
   const [monthlySearch, setMonthlySearch] = useState(0)
+  /** 地图当前对准的城市（输入命中本地城市时自动移动，0 配额） */
+  const [focus, setFocus] = useState<PlaceRef | null>(null)
+  /** 用户在地图上点选的位置（未确认前不关闭抽屉） */
+  const [pickedPoint, setPickedPoint] = useState<{ lat: number; lng: number; address?: string } | null>(null)
+  const [regeoLoading, setRegeoLoading] = useState(false)
   /** 附近景点推荐（P2.5）：仅会话内存，按城市名去重，不落盘 */
   const [nearby, setNearby] = useState<{ cityName: string; items: RemotePlace[] } | null>(null)
   const nearbyCacheRef = useRef<Map<string, RemotePlace[]>>(new Map())
@@ -96,10 +123,19 @@ export default function PlacePickerSheet({
     setRemote([])
     setNearby(null)
     setNotice('')
+    setPickedPoint(null)
+    setFocus(initialQuery.trim() ? resolveCityFocus(initialQuery) : null)
     budgetRef.current = createSessionBudget()
   }, [open, initialQuery])
 
   const local = useMemo(() => localPlaces(query), [query])
+
+  /** 输入命中本地城市 → 地图自动对准（用户已手动点选时不抢焦点） */
+  useEffect(() => {
+    if (!open || pickedPoint) return
+    const first = local[0]
+    if (first) setFocus(first)
+  }, [open, local, pickedPoint])
 
   /** 空查询时的常用目的地（0 配额，来自本地城市表） */
   const quickCities = useMemo(() => {
@@ -213,6 +249,64 @@ export default function PlacePickerSheet({
     [onClose, onSelect],
   )
 
+  /** 地图点击：先落点，再尝试逆地理补地址（无 Key / 超预算时只显示经纬度） */
+  const handleMapClick = useCallback(
+    async (point: { lat: number; lng: number }) => {
+      setPickedPoint({ lat: point.lat, lng: point.lng })
+      if (!remoteEnabled) return
+      const budget = consumeSession(budgetRef.current, 'regeo')
+      if (!budget.allowed) return
+      budgetRef.current = budget.budget
+      setRegeoLoading(true)
+      try {
+        const res = await fetch(apiUrl('/api/map/regeo?lat=' + point.lat + '&lng=' + point.lng), { credentials: 'include' })
+        const data = (await res.json().catch(() => null)) as { result?: { formattedAddress?: string; city?: string; district?: string }; degraded?: boolean } | null
+        if (!res.ok || data?.degraded || !data?.result) return
+        const address = data.result.formattedAddress || [data.result.city, data.result.district].filter(Boolean).join('')
+        if (address) setPickedPoint((prev) => (prev ? { ...prev, address } : prev))
+        recordMonthlyUsage('regeo', 1)
+      } catch {
+        // 静默：保留经纬度即可确认
+      } finally {
+        setRegeoLoading(false)
+      }
+    },
+    [remoteEnabled],
+  )
+
+  /** 地图上要画的地点：手动点选 > 当前对准的城市 */
+  const pickedPlace = useMemo<PlaceRef | null>(() => {
+    if (!pickedPoint) return null
+    return {
+      name: pickedPoint.address || '地图选点',
+      address: pickedPoint.address,
+      lat: pickedPoint.lat,
+      lng: pickedPoint.lng,
+      coordSys: 'gcj02',
+      source: 'manual',
+    }
+  }, [pickedPoint])
+
+  const mapMarkers = useMemo<MapMarker[]>(() => {
+    const list: PlaceRef[] = []
+    if (pickedPlace) list.push(pickedPlace)
+    else if (focus) list.push(focus)
+    return list.map((place, index) => ({ id: 'picker-' + index, place, label: place.name }))
+  }, [pickedPlace, focus])
+
+  const confirmPicked = useCallback(() => {
+    if (!pickedPoint) return
+    const name = pickedPoint.address || '地图选点'
+    pick({
+      name,
+      address: pickedPoint.address,
+      lat: pickedPoint.lat,
+      lng: pickedPoint.lng,
+      coordSys: 'gcj02',
+      source: 'manual',
+    })
+  }, [pickedPoint, pick])
+
   const pickRemote = useCallback(
     (item: RemotePlace) => {
       pick({
@@ -232,6 +326,50 @@ export default function PlacePickerSheet({
   return (
     <BottomSheet open={open} onClose={onClose} title={title} scrim="strong">
       <div className="space-y-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
+        {/*
+          地图区（本次修复：此前抽屉只有城市名列表、没有地图，用户反馈「选择城市只有名字」）。
+          有 Key 时是高德实时图（可点选任意位置）；无 Key/离线时用自有离线示意图（仅城市定位）。
+        */}
+        <div className={'relative overflow-hidden rounded-[14px] border border-[var(--m-line)] ' + PICKER_MAP_HEIGHT_CLASS} data-testid="picker-map">
+          {capabilities.enabled ? (
+            <AmapView
+              center={focus ? { lat: focus.lat, lng: focus.lng } : CHINA_CENTER}
+              zoom={pickedPoint ? 15 : focus ? 11 : 4}
+              markers={mapMarkers}
+              dark={displayMode.dark}
+              liteMode={displayMode.liteMode}
+              onMapClick={handleMapClick}
+              ariaLabel="地图选点：点击地图任意位置选择地点"
+              className="h-full w-full"
+            />
+          ) : (
+            <TripOfflineMap places={pickedPlace ? [pickedPlace] : focus ? [focus] : []} />
+          )}
+          <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[var(--m-surface-solid)]/90 px-2 py-0.5 text-[11px] font-medium text-[var(--m-muted)]">
+            {capabilities.enabled ? '点击地图选点' : '离线示意图 · 仅城市定位'}
+          </span>
+        </div>
+
+        {pickedPoint && (
+          <div className="flex items-center gap-2 rounded-[12px] bg-[var(--m-surface-2)] px-3 py-2">
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-semibold text-[var(--m-text)]">已选位置</p>
+              <p className="truncate text-[11px] leading-[16px] text-[var(--m-muted)]">
+                {regeoLoading
+                  ? '正在获取地址…'
+                  : pickedPoint.address || pickedPoint.lat.toFixed(4) + ', ' + pickedPoint.lng.toFixed(4)}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={confirmPicked}
+              className="inline-flex h-9 shrink-0 items-center rounded-full bg-[var(--m-accent-strong)] px-4 text-[13px] font-semibold text-[var(--m-on-accent)]"
+            >
+              用这个位置
+            </button>
+          </div>
+        )}
+
         <label className="relative block">
           <span className="sr-only">搜索地点</span>
           <Icon icon={Search} size="sm" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--m-muted)]" />

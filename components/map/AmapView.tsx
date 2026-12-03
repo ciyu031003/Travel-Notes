@@ -28,6 +28,7 @@ export default function AmapView({
   className,
   onReady,
   onFailed,
+  onMapClick,
   ariaLabel = '旅行地图',
 }: {
   center: { lat: number; lng: number }
@@ -38,6 +39,8 @@ export default function AmapView({
   className?: string
   onReady?: () => void
   onFailed?: (reason: string) => void
+  /** 点击地图选点（P2：地点选择抽屉「在地图上点选」） */
+  onMapClick?: (point: { lat: number; lng: number }) => void
   ariaLabel?: string
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -47,8 +50,10 @@ export default function AmapView({
   const [ready, setReady] = useState(false)
   const onReadyRef = useRef(onReady)
   const onFailedRef = useRef(onFailed)
+  const onMapClickRef = useRef(onMapClick)
   onReadyRef.current = onReady
   onFailedRef.current = onFailed
+  onMapClickRef.current = onMapClick
 
   useEffect(() => {
     let cancelled = false
@@ -92,6 +97,12 @@ export default function AmapView({
           onReadyRef.current?.()
         }
         map.on('complete', markReady)
+        // 点击选点：高德的 click 事件带 lnglat（GCJ-02，与存储口径一致，无需转换）
+        map.on('click', (event: unknown) => {
+          const point = (event as { lnglat?: { lat?: number; lng?: number } })?.lnglat
+          if (!point || typeof point.lat !== 'number' || typeof point.lng !== 'number') return
+          onMapClickRef.current?.({ lat: point.lat, lng: point.lng })
+        })
         // 兜底：complete 不触发（Key/白名单/瓦片被拦）时按失败降级，不留空白画布
         readyTimer = window.setTimeout(() => {
           if (settled || cancelled) return
