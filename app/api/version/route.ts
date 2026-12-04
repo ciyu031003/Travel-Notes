@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.31：新建旅行/旅行记录选城时地图自动切到该城市范围，并显示城市著名景点——5A 金色 3D 徽章（同城多个 5A 合并显示数字）、游乐园 3D 过山车图标、其他景点小点；景点数据来自服务端高德 Web 服务（真实数据，带图例与降级）。',
+    changelog: process.env.APP_CHANGELOG || '1.30.32：接入 Web端(JS API) Key——选点、旅行/计划目的地、路线与打卡地图全部切到真实高德底图（无 Key/离线仍自动降级）；城市景点 3D 图标支持点击查看详情（5A 合并徽章列出具体景点）。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
