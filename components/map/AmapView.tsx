@@ -187,7 +187,9 @@ export default function AmapView({
   useEffect(() => {
     if (!ready) return
     try {
-      mapRef.current?.setFeatures(poiLayer ? ['bg', 'point', 'road', 'building'] : ['bg', 'road', 'building'])
+      // 注意：setFeatures 在部分 SDK 版本/类型定义里可能缺失，用局部结构类型 + 可选调用兜底
+      const map = mapRef.current as (AmapMapLike & { setFeatures?: (features: string[]) => void }) | null
+      map?.setFeatures?.(poiLayer ? ['bg', 'point', 'road', 'building'] : ['bg', 'road', 'building'])
     } catch {
       // 老版本 SDK 无 setFeatures 时忽略（保持默认图层）
     }
