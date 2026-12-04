@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.33：景点标识改用高德官方设计——开启原生 POI 图层（地铁/景点/商街/创意园由高德官方图标与文字呈现），5A/游乐园改用官方红/蓝 POI 图钉并保留数字与数量角标，与高德地图视觉一致。',
+    changelog: process.env.APP_CHANGELOG || '1.30.34：地图交互修复——地图上的景点图标可直接点选并回填记录；选城按景点范围自动缩放；抽屉关闭不再空烧景点配额；景点信息卡点空白收起。附真机测试清单。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
