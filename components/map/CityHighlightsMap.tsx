@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import AmapView from './AmapView'
 import TripOfflineMap from './TripOfflineMap'
 import { useMapCapabilities } from '@/lib/map/use-map-capabilities'
@@ -74,6 +74,9 @@ export default function CityHighlightsMap({
   }, [data])
 
   const counts = data?.counts ?? { fiveA: 0, themePark: 0, scenic: 0 }
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const selected = useMemo(() => markers.find((marker) => marker.id === selectedId) ?? null, [markers, selectedId])
+
   const highlighted = useMemo<Attraction[]>(() => {
     const list = data?.attractions || []
     return [...list.filter((item) => item.category === 'five-a'), ...list.filter((item) => item.category === 'theme-park')].slice(0, 6)
@@ -92,6 +95,7 @@ export default function CityHighlightsMap({
             dark={dark}
             liteMode={liteMode}
             onMapClick={onMapClick}
+            onMarkerClick={setSelectedId}
             ariaLabel={ariaLabel + (city ? '：' + city : '')}
             className="h-full w-full"
           />
@@ -105,6 +109,31 @@ export default function CityHighlightsMap({
         <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[var(--m-surface-solid)]/90 px-2 py-0.5 text-[11px] font-medium text-[var(--m-muted)]">
           {live ? (city || '城市') + ' · 景点' : (city || '城市') + ' · 离线示意图'}
         </span>
+
+        {/* 点击景点图标 → 信息卡（合并徽章时列出具体是哪几处） */}
+        {selected && (
+          <div
+            className="absolute inset-x-2 bottom-2 flex items-start gap-2 rounded-[12px] bg-[var(--m-surface-solid)]/96 px-2.5 py-2 shadow-[0_6px_18px_rgba(0,0,0,0.16)]"
+            data-testid="city-highlight-info"
+          >
+            {selected.kind === 'five-a' ? <FiveABadge /> : <CoasterBadge />}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-[13px] font-semibold text-[var(--m-text)]">{selected.label || selected.place.name}</p>
+              <p className="truncate text-[11px] text-[var(--m-muted)]">
+                {selected.kind === 'five-a' ? '5A 级景点' : selected.kind === 'theme-park' ? '游乐园' : '景点'}
+                {(selected.count ?? 1) > 1 ? ' · 共 ' + selected.count + ' 处' : ''}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSelectedId(null)}
+              aria-label="关闭景点信息"
+              className="flex h-7 w-7 flex-none items-center justify-center rounded-full text-[var(--m-muted)]"
+            >
+              ×
+            </button>
+          </div>
+        )}
       </div>
 
       {showLegend && (counts.fiveA > 0 || counts.themePark > 0 || counts.scenic > 0 || loading) && (

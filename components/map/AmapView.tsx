@@ -30,6 +30,7 @@ export default function AmapView({
   onReady,
   onFailed,
   onMapClick,
+  onMarkerClick,
   numbered = false,
   polyline = [],
   ariaLabel = '旅行地图',
@@ -44,6 +45,8 @@ export default function AmapView({
   onFailed?: (reason: string) => void
   /** 点击地图选点（P2：地点选择抽屉「在地图上点选」） */
   onMapClick?: (point: { lat: number; lng: number }) => void
+  /** 点击标记（景点图标）：回传 marker id，用于弹出景点信息卡 */
+  onMarkerClick?: (id: string) => void
   /** 编号点位（1..N，计划路线/多地点时用） */
   numbered?: boolean
   /** 路线折线：点位按顺序连线（≥2 个才画） */
@@ -61,9 +64,11 @@ export default function AmapView({
   const onReadyRef = useRef(onReady)
   const onFailedRef = useRef(onFailed)
   const onMapClickRef = useRef(onMapClick)
+  const onMarkerClickRef = useRef(onMarkerClick)
   onReadyRef.current = onReady
   onFailedRef.current = onFailed
   onMapClickRef.current = onMapClick
+  onMarkerClickRef.current = onMarkerClick
 
   useEffect(() => {
     let cancelled = false
@@ -217,6 +222,10 @@ export default function AmapView({
               : {}),
         })
         marker.setMap(map)
+        // 标记点击：景点图标 → 打开信息卡（5A 合并徽章时能看到具体是哪几处）
+        if (typeof marker.on === 'function') {
+          marker.on('click', () => onMarkerClickRef.current?.(item.id))
+        }
         markerRefs.current.push(marker)
       } catch {
         // 单个 marker 失败不影响其它

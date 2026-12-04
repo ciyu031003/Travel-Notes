@@ -11,13 +11,21 @@ import { test, expect, type Page } from '@playwright/test'
 const AMAP_STUB = `
 window.__amapInitCount = 0
 window.__amapMarkerCount = 0
+window.__markerClickers = []
 window.AMap = {
   Map: class {
     constructor(el) { window.__amapInitCount += 1; this.el = el }
     add() {} remove() {} destroy() {} resize() {} setCenter() {} setMapStyle() {} setStatus() {} setZoomAndCenter() {} setFitView() {}
     on(event, cb) { if (event === 'complete') setTimeout(cb, 20) }
   },
-  Marker: class { constructor(opts) { window.__amapMarkerCount += 1; this.opts = opts } setMap() {} setPosition() {} on() {} },
+  Marker: class {
+    constructor(opts) { window.__amapMarkerCount += 1; this.opts = opts; this.handlers = {} }
+    setMap() {} setPosition() {}
+    on(evt, cb) {
+      this.handlers[evt] = cb
+      if (evt === 'click') window.__markerClickers.push(cb)
+    }
+  },
   Polyline: class { constructor() {} setMap() {} setPath() {} },
 }
 `
