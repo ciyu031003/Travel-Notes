@@ -95,6 +95,11 @@ services:
       APP_ROLLOUT_PERCENT: ${APP_ROLLOUT_PERCENT:-100}
       APP_FORCE_UPDATE: ${APP_FORCE_UPDATE:-0}
       NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      # 高德地图（服务端）：Web 服务 Key 只用于 /api/map/* 代理（检索/逆地理/城市景点），
+      # 永远不下发到客户端；客户端 JS API Key 走构建期 NEXT_PUBLIC_*（见上）。
+      # 漏配的表现：/api/map/flags 的 searchEnabled=false，前端静默降级为本地城市表。
+      AMAP_WEB_KEY: ${AMAP_WEB_KEY:-}
+      AMAP_MAP_ENABLED: ${AMAP_MAP_ENABLED:-1}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-465}
       SMTP_USER: ${SMTP_USER:-}
