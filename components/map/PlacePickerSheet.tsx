@@ -11,7 +11,7 @@ import { useMapCapabilities } from '@/lib/map/use-map-capabilities'
 import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
 import { useCityHighlights } from '@/lib/map/use-city-highlights'
 import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
-import { clusterAttractions } from '@/lib/map/city-highlights'
+import { clusterAttractions, zoomForBounds } from '@/lib/map/city-highlights'
 import AmapView from './AmapView'
 import TripOfflineMap from './TripOfflineMap'
 import type { MapMarker, PlaceRef } from '@/lib/map/types'
@@ -301,7 +301,7 @@ export default function PlacePickerSheet({
     return resolved?.city || resolved?.name || null
   }, [focus, query])
 
-  const { data: cityData, loading: cityLoading } = useCityHighlights(cityName)
+  const { data: cityData, loading: cityLoading } = useCityHighlights(cityName, open)
 
   /** 城市景点 → 3D 图标标记（5A 金色徽章 / 游乐园过山车 / 其他景点小圆点） */
   const attractionMarkers = useMemo<MapMarker[]>(() => {
@@ -339,7 +339,8 @@ export default function PlacePickerSheet({
     return CHINA_CENTER
   }, [pickedPoint, cityData, focus])
 
-  const mapZoom = pickedPoint ? 15 : cityData?.center ? 11 : focus ? 11 : 4
+  // 选中城市后按景点包围盒缩放到「城市范围」；手动点选后放大到街道级
+  const mapZoom = pickedPoint ? 15 : cityData ? zoomForBounds(cityData.bounds) : focus ? 11 : 4
 
   const cityCounts = cityData?.counts ?? { fiveA: 0, themePark: 0, scenic: 0 }
 
@@ -386,6 +387,12 @@ export default function PlacePickerSheet({
               zoom={mapZoom}
               markers={mapMarkers}
               poiLayer
+              onMarkerClick={(id) => {
+                // 点景点图标 = 选中这个景点（填入已选位置，点「用这个位置」即回填目的地）
+                const marker = attractionMarkers.find((item) => item.id === id)
+                if (!marker) return
+                setPickedPoint({ lat: marker.place.lat, lng: marker.place.lng, address: marker.label || marker.place.name })
+              }}
               dark={displayMode.dark}
               liteMode={displayMode.liteMode}
               onMapClick={handleMapClick}

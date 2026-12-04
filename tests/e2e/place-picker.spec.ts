@@ -21,7 +21,11 @@ window.AMap = {
       if (event === 'click') window.__amapClick = (lat, lng) => cb({ lnglat: { lat, lng } })
     }
   },
-  Marker: class { constructor() {} setMap() {} setPosition() {} on() {} },
+  Marker: class {
+    constructor(opts) { this.opts = opts; window.__amapMarkerCount = (window.__amapMarkerCount || 0) + 1 }
+    setMap() {} setPosition() {}
+    on(evt, cb) { if (evt === 'click') { window.__markerClickers = window.__markerClickers || []; window.__markerClickers.push(cb) } }
+  },
 }
 `
 
@@ -52,6 +56,40 @@ test.describe('地点选择抽屉', () => {
     await quick.getByRole('button', { name: '大理' }).click()
     await expect(dialog.getByText('本地城市（离线可用）')).toBeVisible()
     await expect(dialog.getByRole('button', { name: /^大理/ }).first()).toBeVisible()
+  })
+
+  test('点地图上的景点图标 → 选中该景点并回填（可记录）', async ({ page }) => {
+    await stubFlags(page, false)
+    await stubAmap(page)
+    await page.route('**/api/map/city-highlights**', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          city: '大理',
+          center: { lat: 25.6, lng: 100.2 },
+          bounds: { minLat: 25.5, maxLat: 25.75, minLng: 100.1, maxLng: 100.3 },
+          counts: { fiveA: 1, themePark: 0, scenic: 3 },
+          degraded: false,
+          attractions: [{ id: 'a1', name: '崇圣寺三塔', lat: 25.7, lng: 100.15, category: 'five-a' }],
+        }),
+      }),
+    )
+    await page.goto('/dev/ui/place-picker')
+    await page.getByRole('button', { name: '打开地点选择' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('textbox').fill('大理')
+    // 等城市景点数据到位（图例出现 5A ×1），此时景点 marker 与点击回调一定已注册
+    await expect(dialog.getByTestId('picker-city-highlights')).toContainText('5A ×1')
+    await page.waitForTimeout(300)
+    await page.evaluate(() => {
+      const clickers = (window as unknown as { __markerClickers?: Array<() => void> }).__markerClickers || []
+      for (const click of clickers) click()
+    })
+    await expect(dialog.getByText('已选位置')).toBeVisible()
+    await expect(dialog.getByText('崇圣寺三塔')).toBeVisible()
+    await dialog.getByRole('button', { name: '用这个位置' }).click()
+    await expect(page.getByTestId('picked-place')).toContainText('崇圣寺三塔')
   })
 
   test('检索关闭时只出本地城市，且不请求 /api/map/search', async ({ page }) => {

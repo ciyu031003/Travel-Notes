@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyAttraction, clusterAttractions, mergeAttractions, summarizeAttractions, toAttraction } from '@/lib/map/city-highlights'
+import { classifyAttraction, clusterAttractions, mergeAttractions, summarizeAttractions, toAttraction, zoomForBounds } from '@/lib/map/city-highlights'
 
 describe('city-highlights', () => {
   it('5A 优先：keytag/名称带 5A 归为 five-a', () => {
@@ -37,6 +37,13 @@ describe('city-highlights', () => {
     expect(fiveA[0].names).toHaveLength(3)
     // 游乐园相距很远 → 保持两个独立徽章
     expect(clusters.filter((cluster) => cluster.category === 'theme-park')).toHaveLength(2)
+  })
+
+  it('由城市包围盒估算缩放档位（越大的城市 zoom 越小）', () => {
+    expect(zoomForBounds(null)).toBe(11)
+    expect(zoomForBounds({ minLat: 39.9, maxLat: 39.92, minLng: 116.39, maxLng: 116.42 })).toBe(14)
+    expect(zoomForBounds({ minLat: 39.8, maxLat: 40.1, minLng: 116.2, maxLng: 116.7 })).toBe(11)
+    expect(zoomForBounds({ minLat: 24, maxLat: 27, minLng: 100, maxLng: 104 })).toBe(8)
   })
 
   it('统计与去重（同名同坐标只留一条，截断到上限）', () => {

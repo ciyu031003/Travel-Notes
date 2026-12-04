@@ -132,9 +132,18 @@ function assertOk(data: RawSearchResponse): void {
  * 合规：与 searchPlaces 同口径——不落盘缓存、只裁剪展示必需字段、Key 不出服务端。
  * 配额：district 1 次 + place 1 次（每次选城），由调用路由按用户限流。
  */
+export interface CityHighlightsBounds {
+  minLat: number
+  maxLat: number
+  minLng: number
+  maxLng: number
+}
+
 export async function fetchCityHighlights(city: string): Promise<{
   city: string
   center: { lat: number; lng: number } | null
+  /** 景点包围盒：前端据此把地图缩放到「这座城市」的范围（而不是固定 zoom 11） */
+  bounds: CityHighlightsBounds | null
   attractions: Array<{ id: string; name: string; lat: number; lng: number; keytag?: string; type?: string }>
 }> {
   const key = readAmapWebKey()
@@ -184,7 +193,20 @@ export async function fetchCityHighlights(city: string): Promise<{
     })
     .filter((item): item is NonNullable<typeof item> => item !== null)
 
-  return { city: name, center, attractions }
+  // 包围盒：景点足够多时用它做「城市范围」适配；景点太少（<3）时不用，避免过度放大
+  let bounds: CityHighlightsBounds | null = null
+  if (attractions.length >= 3) {
+    const lats = attractions.map((item) => item.lat)
+    const lngs = attractions.map((item) => item.lng)
+    bounds = {
+      minLat: Math.min(...lats),
+      maxLat: Math.max(...lats),
+      minLng: Math.min(...lngs),
+      maxLng: Math.max(...lngs),
+    }
+  }
+
+  return { city: name, center, bounds, attractions }
 }
 
 export interface SearchPlacesParams {

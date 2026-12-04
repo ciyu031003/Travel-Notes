@@ -97,7 +97,10 @@ export default function CityHighlightsMap({
             markers={markers}
             dark={dark}
             liteMode={liteMode}
-            onMapClick={onMapClick}
+            onMapClick={(point) => {
+              setSelectedId(null)
+              onMapClick?.(point)
+            }}
             onMarkerClick={setSelectedId}
             poiLayer
             ariaLabel={ariaLabel + (city ? '：' + city : '')}
@@ -111,7 +114,7 @@ export default function CityHighlightsMap({
         )}
 
         <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[var(--m-surface-solid)]/90 px-2 py-0.5 text-[11px] font-medium text-[var(--m-muted)]">
-          {live ? (city || '城市') + ' · 景点' : (city || '城市') + ' · 离线示意图'}
+          {live ? (data?.city || city || '城市') + ' · 景点' : (data?.city || city || '城市') + ' · 离线示意图'}
         </span>
 
         {/* 点击景点图标 → 信息卡（合并徽章时列出具体是哪几处） */}

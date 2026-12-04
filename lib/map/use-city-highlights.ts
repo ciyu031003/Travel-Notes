@@ -11,7 +11,11 @@ import type { CityHighlights } from './city-highlights'
  *  · 300ms 防抖：用户逐字输入城市名时不要每个字符都打一次接口（烧配额）；
  *  · 降级：未配置 Key / 超限 / 网络错误 → `degraded=true`，UI 退回离线示意图（不报错弹窗）。
  */
-export function useCityHighlights(city: string | null | undefined): {
+export function useCityHighlights(
+  city: string | null | undefined,
+  /** 门控：抽屉关闭/页面不可见时不要发请求（一次选城 2 次上游调用，别白烧配额） */
+  enabled = true,
+): {
   data: CityHighlights | null
   loading: boolean
   degraded: boolean
@@ -24,7 +28,7 @@ export function useCityHighlights(city: string | null | undefined): {
     const name = (city || '').trim()
     setData(null)
     setDegraded(false)
-    if (!name) return
+    if (!enabled || !name) return
     let cancelled = false
     setLoading(true)
     const timer = window.setTimeout(async () => {
@@ -43,6 +47,7 @@ export function useCityHighlights(city: string | null | undefined): {
         setData({
           city: json.city,
           center: json.center,
+          bounds: json.bounds ?? null,
           attractions: json.attractions,
           counts: json.counts ?? { fiveA: 0, themePark: 0, scenic: 0 },
         })
@@ -56,7 +61,7 @@ export function useCityHighlights(city: string | null | undefined): {
       cancelled = true
       window.clearTimeout(timer)
     }
-  }, [city])
+  }, [city, enabled])
 
   return { data, loading, degraded }
 }

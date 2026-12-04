@@ -41,8 +41,8 @@ test.describe('计划路线地图', () => {
     )
     await page.goto('/dev/ui/plan-route')
     const panels = page.locator('.plan-route-panel')
-    // 两个路线面板 + 一个 3D 打卡旗演示面板
-    await expect(panels).toHaveCount(3)
+    // 两个路线面板 + 3D 打卡旗演示 + 城市景点演示
+    await expect(panels).toHaveCount(4)
     const first = panels.first()
     await expect(first.getByText('路线地图')).toBeVisible()
     await expect(first.getByText('3 处')).toBeVisible()

@@ -24,9 +24,18 @@ export interface Attraction {
   tag?: string
 }
 
+export interface CityBounds {
+  minLat: number
+  maxLat: number
+  minLng: number
+  maxLng: number
+}
+
 export interface CityHighlights {
   city: string
   center: { lat: number; lng: number } | null
+  /** 景点包围盒（无 Key/景点太少时为 null） */
+  bounds?: CityBounds | null
   attractions: Attraction[]
   counts: { fiveA: number; themePark: number; scenic: number }
 }
@@ -139,4 +148,24 @@ export function mergeAttractions(list: readonly Attraction[], limit = 30): Attra
     if (out.length >= limit) break
   }
   return out
+}
+/**
+ * 由包围盒估算「城市范围」缩放级别（高德 zoom 3-18）。
+ * 不直接调 setBounds：一是老版本 SDK 可能没有该 API，二是固定几档 zoom 更稳，
+ * 避免每次选城都把用户的缩放习惯打乱。
+ */
+export function zoomForBounds(bounds: CityBounds | null | undefined): number {
+  if (!bounds) return 11
+  const spanLng = Math.abs(bounds.maxLng - bounds.minLng)
+  const spanLat = Math.abs(bounds.maxLat - bounds.minLat)
+  const span = Math.max(spanLng, spanLat)
+  if (!Number.isFinite(span) || span <= 0) return 11
+  if (span <= 0.05) return 14
+  if (span <= 0.12) return 13
+  if (span <= 0.25) return 12
+  if (span <= 0.6) return 11
+  if (span <= 1.2) return 10
+  if (span <= 2.5) return 9
+  if (span <= 5) return 8
+  return 6
 }

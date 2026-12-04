@@ -56,6 +56,7 @@ export async function GET(request: Request) {
       {
         city: raw.city,
         center: raw.center,
+        bounds: raw.bounds,
         attractions,
         counts: summarizeAttractions(attractions),
         degraded: false,
