@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.30：接入高德 Android 平台 Key（原生 SDK 就位）+ Key 平台诊断脚本；路线图新增相邻点「距离 · 预估耗时」，计划与旅行打卡地图同口径；补充 Key 平台说明文档。',
+    changelog: process.env.APP_CHANGELOG || '1.30.31：新建旅行/旅行记录选城时地图自动切到该城市范围，并显示城市著名景点——5A 金色 3D 徽章（同城多个 5A 合并显示数字）、游乐园 3D 过山车图标、其他景点小点；景点数据来自服务端高德 Web 服务（真实数据，带图例与降级）。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
