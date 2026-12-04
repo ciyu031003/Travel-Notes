@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { loadAmap, type AmapMapLike, type AmapMarkerLike, type AmapNamespace } from '@/lib/map/amap-loader'
 import { recordMonthlyUsage } from '@/lib/map/quota-guard'
-import { routeMarkerContent, routeStrokeColor } from '@/lib/map/route-style'
+import { attractionMarkerContent, routeMarkerContent, routeStrokeColor } from '@/lib/map/route-style'
 import type { MapMarker } from '@/lib/map/types'
 
 /** 地图渲染超时（毫秒）：Key/白名单/网络/瓦片任一环失败时 new Map 通常不抛错只白屏，必须自己兜底 */
@@ -209,7 +209,12 @@ export default function AmapView({
           position: [item.place.lng, item.place.lat],
           title: item.label || item.place.name,
           anchor: 'bottom-center',
-          ...(numbered ? { content: routeMarkerContent(index), offset: [0, 0] } : {}),
+          // 景点高亮层优先用 3D 图标；路线模式用编号圆点；其余走默认点位
+          ...(item.kind
+            ? { content: attractionMarkerContent(item.kind, item.count ?? 1), offset: [0, -6] }
+            : numbered
+              ? { content: routeMarkerContent(index), offset: [0, 0] }
+              : {}),
         })
         marker.setMap(map)
         markerRefs.current.push(marker)

@@ -39,6 +39,10 @@ export interface MapMarker {
   place: PlaceRef
   /** 标记下方文字（默认用 place.name） */
   label?: string
+  /** 图标种类：景点高亮层用（5A / 游乐园 / 其他景点）；不传走默认点位 */
+  kind?: 'five-a' | 'theme-park' | 'scenic'
+  /** 聚合数量：同一分类的多个景点合在一个徽章上时显示数字（默认 1） */
+  count?: number
 }
 
 /** 地图初始化参数 */

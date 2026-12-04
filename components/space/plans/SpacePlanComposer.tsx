@@ -8,6 +8,8 @@ import { BottomSheet } from '@/components/mobile/BottomSheet'
 import { Field, FieldTextarea, FieldSelect } from '@/components/mobile/Field'
 import PlacePickerSheet from '@/components/map/PlacePickerSheet'
 import TripRouteMap from '@/components/map/TripRouteMap'
+import CityHighlightsMap from '@/components/map/CityHighlightsMap'
+import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
 import type { PlaceRef } from '@/lib/map/types'
 import { toast } from '@/lib/mobile/toast-store'
 import { apiUrl } from '@/lib/api-base'
@@ -358,6 +360,20 @@ export function SpacePlanComposer({
                 <span aria-hidden="true">›</span>
               </button>
             </div>
+            {(() => {
+              const previewPlace = destination.trim() ? resolvePlaceFromLocationText(destination) : null
+              if (!previewPlace) return null
+              return (
+                <div className="mt-2">
+                  <CityHighlightsMap
+                    city={previewPlace.city || previewPlace.name}
+                    fallbackPlace={previewPlace}
+                    heightClass="h-[140px]"
+                    ariaLabel={'计划目的地：' + previewPlace.name}
+                  />
+                </div>
+              )
+            })()}
             <PlacePickerSheet
               open={destPickerOpen}
               onClose={() => setDestPickerOpen(false)}

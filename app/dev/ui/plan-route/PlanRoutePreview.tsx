@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import PlanRoutePanel from '@/components/space/plans/PlanRoutePanel'
 import TripRouteMap from '@/components/map/TripRouteMap'
+import CityHighlightsMap from '@/components/map/CityHighlightsMap'
 import PlacePickerSheet from '@/components/map/PlacePickerSheet'
 import type { PlanItemRow } from '@/lib/client/plan-collab-types'
 import type { PlaceRef } from '@/lib/map/types'
@@ -76,6 +77,17 @@ export default function PlanRoutePreview() {
       </p>
       <PlanRoutePanel items={[...WITH_COORDS, ...extra]} canEdit onAddPlace={() => setPickerOpen(true)} />
       <PlanRoutePanel items={TEXT_ONLY} canEdit={false} onAddPlace={() => undefined} />
+
+      {/* 城市景点：选城后地图切到城市范围，5A 金色徽章 / 游乐园过山车 / 其他景点小点 */}
+      <section className="plan-route-panel mt-4" aria-label="城市景点演示">
+        <div className="plan-route-head">
+          <span className="plan-route-title">城市景点</span>
+          <span className="plan-route-meta">选城自动定位</span>
+        </div>
+        <div className="plan-route-body">
+          <CityHighlightsMap city="北京" heightClass="h-[220px]" ariaLabel="北京景点地图" />
+        </div>
+      </section>
 
       {/* 3D 打卡旗：已完成旅行的城市（大理去过 3 次 → 旗旁 ×3） */}
       <section className="plan-route-panel mt-4" aria-label="3D 打卡旗演示">

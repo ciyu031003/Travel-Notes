@@ -13,7 +13,7 @@ import DateRangePicker from './DateRangePicker'
 import { apiUrl } from '@/lib/api-base'
 import { useTravelDraft } from '@/hooks/use-travel-draft'
 import PlacePickerSheet from '@/components/map/PlacePickerSheet'
-import TripRouteMap from '@/components/map/TripRouteMap'
+import CityHighlightsMap from '@/components/map/CityHighlightsMap'
 import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
 import {
   COMMON_RELATIONS,
@@ -614,10 +614,11 @@ export default function TravelComposerForm({
                 if (!previewPlace) return null
                 return (
                   <div className="mt-2">
-                    <TripRouteMap
-                      places={[previewPlace]}
-                      heightClass="h-[132px]"
-                      zoom={10}
+                    {/* 目的地选城后：地图自动切到该城市范围，并显示著名景点（5A 金色徽章 / 游乐园过山车） */}
+                    <CityHighlightsMap
+                      city={previewPlace.city || previewPlace.name}
+                      fallbackPlace={previewPlace}
+                      heightClass="h-[150px]"
                       ariaLabel={'旅行目的地：' + previewPlace.name}
                     />
                   </div>

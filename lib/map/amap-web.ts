@@ -56,6 +56,8 @@ interface RawPoi {
   cityname?: string
   adname?: string
   type?: string
+  /** 高德给的标签，如「5A景区」——5A 级景点识别靠它（POI 没有 A 级字段） */
+  keytag?: string[] | string
 }
 
 interface RawSearchResponse {
@@ -122,6 +124,67 @@ function assertOk(data: RawSearchResponse): void {
   // 常见：INVALID_USER_KEY / DAILY_QUERY_OVER_LIMIT / INVALID_USER_SCODE
   const code = data.infocode || 'UPSTREAM_ERROR'
   throw new AmapWebError(code, data.info || '高德服务返回错误')
+}
+
+/**
+ * 城市著名景点 + 城市中心（一次选城 = 2 次 Web 服务调用：district 取中心、place 取景点）
+ *
+ * 合规：与 searchPlaces 同口径——不落盘缓存、只裁剪展示必需字段、Key 不出服务端。
+ * 配额：district 1 次 + place 1 次（每次选城），由调用路由按用户限流。
+ */
+export async function fetchCityHighlights(city: string): Promise<{
+  city: string
+  center: { lat: number; lng: number } | null
+  attractions: Array<{ id: string; name: string; lat: number; lng: number; keytag?: string; type?: string }>
+}> {
+  const key = readAmapWebKey()
+  if (!key) throw new AmapWebError('NO_KEY', '尚未配置高德 Web 服务 Key', 503)
+  const name = city.trim()
+  if (!name) throw new AmapWebError('BAD_CITY', '缺少城市名', 400)
+
+  // 1) 城市中心（district 的 center 是 'lng,lat'）
+  let center: { lat: number; lng: number } | null = null
+  try {
+    const district = (await requestJson('/config/district', { keywords: name, subdistrict: '0', extensions: 'base' }, key)) as unknown as {
+      status?: string
+      info?: string
+      infocode?: string
+      districts?: Array<{ center?: string }>
+    }
+    assertOk(district as RawSearchResponse)
+    const point = parseLocation(district.districts?.[0]?.center)
+    if (point) center = point
+  } catch {
+    // 城市中心拿不到不致命：景点列表仍可用（前端用本地城市表兜底中心点）
+  }
+
+  // 2) 景点：风景名胜 + 游乐场；5A 由 keytag/名称识别（见 lib/map/city-highlights）
+  const data = await requestJson('/place/text', {
+    keywords: '景点',
+    city: name,
+    types: '110000|080501',
+    offset: '25',
+    page: '1',
+    extensions: 'base',
+  }, key)
+  assertOk(data)
+  const pois = Array.isArray(data.pois) ? data.pois : []
+  const attractions = pois
+    .map((poi) => {
+      const point = parseLocation(poi.location)
+      if (!point || !poi.name) return null
+      return {
+        id: poi.id || point.lng + ',' + point.lat + ',' + poi.name,
+        name: poi.name,
+        lat: point.lat,
+        lng: point.lng,
+        keytag: Array.isArray(poi.keytag) ? poi.keytag.join(',') : poi.keytag,
+        type: poi.type,
+      }
+    })
+    .filter((item): item is NonNullable<typeof item> => item !== null)
+
+  return { city: name, center, attractions }
 }
 
 export interface SearchPlacesParams {

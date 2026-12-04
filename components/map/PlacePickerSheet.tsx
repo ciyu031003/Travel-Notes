@@ -9,6 +9,9 @@ import { apiUrl } from '@/lib/api-base'
 import { consumeSession, createSessionBudget, shouldDegrade, readMonthlyUsage, recordMonthlyUsage, DEFAULT_MONTHLY_LIMITS } from '@/lib/map/quota-guard'
 import { useMapCapabilities } from '@/lib/map/use-map-capabilities'
 import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
+import { useCityHighlights } from '@/lib/map/use-city-highlights'
+import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
+import { clusterAttractions } from '@/lib/map/city-highlights'
 import AmapView from './AmapView'
 import TripOfflineMap from './TripOfflineMap'
 import type { MapMarker, PlaceRef } from '@/lib/map/types'
@@ -287,12 +290,56 @@ export default function PlacePickerSheet({
     }
   }, [pickedPoint])
 
+  /**
+   * 当前聚焦的城市名：本地城市表选中（source='city'）优先，其次 place.city；
+   * 用户逐字输入时也能从文本里解析出城市 → 地图自动切到该城市范围并加载景点。
+   */
+  const cityName = useMemo(() => {
+    if (focus?.city) return focus.city
+    if (focus?.source === 'city') return focus.name
+    const resolved = resolvePlaceFromLocationText(query)
+    return resolved?.city || resolved?.name || null
+  }, [focus, query])
+
+  const { data: cityData, loading: cityLoading } = useCityHighlights(cityName)
+
+  /** 城市景点 → 3D 图标标记（5A 金色徽章 / 游乐园过山车 / 其他景点小圆点） */
+  const attractionMarkers = useMemo<MapMarker[]>(() => {
+    const list: MapMarker[] = []
+    // 与城市景点地图同口径：同分类近邻合成「带数字」的 3D 徽章
+    for (const cluster of clusterAttractions(cityData?.attractions || [], 0.04, ['five-a'])) {
+      const label = cluster.count > 1 ? cluster.names[0] + ' 等 ' + cluster.count + ' 处' : cluster.names[0]
+      list.push({
+        id: 'city-' + cluster.category + '-' + cluster.lat.toFixed(4),
+        place: { name: label, lat: cluster.lat, lng: cluster.lng, coordSys: 'gcj02', source: 'amap' },
+        kind: cluster.category,
+        count: cluster.count,
+        label,
+      })
+    }
+    return list
+  }, [cityData])
+
   const mapMarkers = useMemo<MapMarker[]>(() => {
     const list: PlaceRef[] = []
     if (pickedPlace) list.push(pickedPlace)
     else if (focus) list.push(focus)
-    return list.map((place, index) => ({ id: 'picker-' + index, place, label: place.name }))
-  }, [pickedPlace, focus])
+    const own = list.map((place, index) => ({ id: 'picker-' + index, place, label: place.name }))
+    // 选城后把该城市的著名景点一起画上（5A / 游乐园用 3D 悬浮图标）
+    return pickedPlace ? own : [...attractionMarkers, ...own]
+  }, [pickedPlace, focus, attractionMarkers])
+
+  /** 地图视野：选点 > 城市中心（接口返回）> 本地城市兜底 > 全国 */
+  const mapCenter = useMemo(() => {
+    if (pickedPoint) return { lat: pickedPoint.lat, lng: pickedPoint.lng }
+    if (cityData?.center) return cityData.center
+    if (focus) return { lat: focus.lat, lng: focus.lng }
+    return CHINA_CENTER
+  }, [pickedPoint, cityData, focus])
+
+  const mapZoom = pickedPoint ? 15 : cityData?.center ? 11 : focus ? 11 : 4
+
+  const cityCounts = cityData?.counts ?? { fiveA: 0, themePark: 0, scenic: 0 }
 
   const confirmPicked = useCallback(() => {
     if (!pickedPoint) return
@@ -333,8 +380,8 @@ export default function PlacePickerSheet({
         <div className={'relative overflow-hidden rounded-[14px] border border-[var(--m-line)] ' + PICKER_MAP_HEIGHT_CLASS} data-testid="picker-map">
           {capabilities.enabled ? (
             <AmapView
-              center={focus ? { lat: focus.lat, lng: focus.lng } : CHINA_CENTER}
-              zoom={pickedPoint ? 15 : focus ? 11 : 4}
+              center={mapCenter}
+              zoom={mapZoom}
               markers={mapMarkers}
               dark={displayMode.dark}
               liteMode={displayMode.liteMode}
@@ -343,12 +390,35 @@ export default function PlacePickerSheet({
               className="h-full w-full"
             />
           ) : (
-            <TripOfflineMap places={pickedPlace ? [pickedPlace] : focus ? [focus] : []} />
+            <TripOfflineMap places={pickedPlace ? [pickedPlace] : focus ? [focus] : []} focus={Boolean(focus || pickedPlace)} />
           )}
           <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[var(--m-surface-solid)]/90 px-2 py-0.5 text-[11px] font-medium text-[var(--m-muted)]">
-            {capabilities.enabled ? '点击地图选点' : '离线示意图 · 仅城市定位'}
+            {capabilities.enabled ? (cityName ? cityName + ' · 点击地图选点' : '点击地图选点') : '离线示意图 · 仅城市定位'}
           </span>
         </div>
+
+        {/* 城市景点图例：5A ×N / 游乐园 ×N / 景点 ×N（选城后自动出现） */}
+        {(cityLoading || cityCounts.fiveA > 0 || cityCounts.themePark > 0 || cityCounts.scenic > 0) && (
+          <div className="flex gap-1.5 overflow-x-auto" data-testid="picker-city-highlights">
+            {cityLoading && <span className="text-[11px] text-[var(--m-faint)]">正在找这座城市的景点…</span>}
+            {cityCounts.fiveA > 0 && (
+              <span className="inline-flex flex-none items-center gap-1 rounded-full bg-[var(--m-surface-2)] px-2.5 py-1 text-[11px] text-[var(--m-muted)]">
+                <span className="inline-block h-3 w-3 flex-none" aria-hidden="true" />
+                5A ×{cityCounts.fiveA}
+              </span>
+            )}
+            {cityCounts.themePark > 0 && (
+              <span className="inline-flex flex-none items-center rounded-full bg-[var(--m-surface-2)] px-2.5 py-1 text-[11px] text-[var(--m-muted)]">
+                游乐园 ×{cityCounts.themePark}
+              </span>
+            )}
+            {cityCounts.scenic > 0 && (
+              <span className="inline-flex flex-none items-center rounded-full bg-[var(--m-surface-2)] px-2.5 py-1 text-[11px] text-[var(--m-muted)]">
+                景点 ×{cityCounts.scenic}
+              </span>
+            )}
+          </div>
+        )}
 
         {pickedPoint && (
           <div className="flex items-center gap-2 rounded-[12px] bg-[var(--m-surface-2)] px-3 py-2">
