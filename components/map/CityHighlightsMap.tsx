@@ -8,6 +8,7 @@ import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
 import { useCityHighlights } from '@/lib/map/use-city-highlights'
 import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
 import { clusterAttractions, type Attraction, type CityHighlights } from '@/lib/map/city-highlights'
+import { AMAP_OFFICIAL_ICON } from '@/lib/map/route-style'
 import type { MapMarker, PlaceRef } from '@/lib/map/types'
 
 /**
@@ -55,6 +56,8 @@ export default function CityHighlightsMap({
     // 同一分类的近邻景点合成一个「带数字的 3D 徽章」（北京 3 个 5A → 一枚 5A·3）
     const clusters = clusterAttractions(data?.attractions || [], 0.04, ['five-a'])
     for (const cluster of clusters) {
+      // scenic 不画：打开原生 POI 图层后，高德官方会按类型画景点/地铁/商街图标（官方设计）
+      if (cluster.category === 'scenic') continue
       const label = cluster.count > 1 ? cluster.names[0] + ' 等 ' + cluster.count + ' 处' : cluster.names[0]
       list.push({
         id: 'attr-' + cluster.category + '-' + cluster.lat.toFixed(4) + ',' + cluster.lng.toFixed(4),
@@ -96,6 +99,7 @@ export default function CityHighlightsMap({
             liteMode={liteMode}
             onMapClick={onMapClick}
             onMarkerClick={setSelectedId}
+            poiLayer
             ariaLabel={ariaLabel + (city ? '：' + city : '')}
             className="h-full w-full"
           />
@@ -215,39 +219,32 @@ function OfflineAttractionRing({ markers }: { markers: MapMarker[] }) {
 
 /** 5A 金色 3D 徽章（图例/景点 chip 用的小尺寸版本） */
 function FiveABadge({ count = 0 }: { count?: number }) {
-  const size = count > 0 ? 26 : 16
+  // 官方红色 POI pin（高德 demo center 素材），数字/5A 用白字压在 pin 头
   return (
-    <svg width={size} height={size * (38 / 32)} viewBox="0 0 32 38" aria-hidden="true" className="flex-none">
-      <ellipse cx="16" cy="34" rx="9" ry="2.6" fill="var(--m-accent-strong)" opacity="0.22" />
-      <path d="M16 2 L29 8 V22 L16 34 L3 22 V8 Z" fill="var(--m-accent-strong)" />
-      <path d="M16 5.5 L26 10 V20.5 L16 30 L6 20.5 V10 Z" fill="var(--m-on-accent)" opacity="0.92" />
-      {count > 1 ? (
-        <>
-          <text x="16" y="21" textAnchor="middle" fontSize="11" fontWeight="800" fill="var(--m-accent-strong)">{count}</text>
-          <text x="16" y="27" textAnchor="middle" fontSize="6.4" fontWeight="700" fill="var(--m-accent-strong)" opacity="0.85">5A</text>
-        </>
-      ) : (
-        <text x="16" y="20.5" textAnchor="middle" fontSize="9.5" fontWeight="800" fill="var(--m-accent-strong)">5A</text>
-      )}
-    </svg>
+    <span className="relative inline-block flex-none" style={{ width: 18, height: 24 }} data-testid="five-a-badge">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={AMAP_OFFICIAL_ICON.redPin} alt="" width={18} height={24} className="block" loading="lazy" />
+      <span className="absolute inset-x-0 top-1 text-center font-extrabold leading-none text-[var(--m-on-accent)]"
+        style={{ fontSize: 8 }}>
+        {count > 1 ? count : '5A'}
+      </span>
+    </span>
   )
 }
 
 /** 游乐园过山车 3D 圆徽章（小尺寸） */
 function CoasterBadge({ count = 0 }: { count?: number }) {
-  const size = count > 0 ? 26 : 16
+  // 官方蓝色 POI pin（游乐园/休闲娱乐类），合并时角标显示数量
   return (
-    <svg width={size} height={size * (38 / 32)} viewBox="0 0 32 38" aria-hidden="true" className="flex-none">
-      <circle cx="16" cy="18" r="13" fill="var(--m-accent-strong)" />
-      <circle cx="16" cy="18" r="10.4" fill="var(--m-on-accent)" opacity="0.94" />
-      <path d="M8 23 C11 15 14 20 17 14 C19.5 9.5 22.5 12 24 16" stroke="var(--m-accent-strong)" strokeWidth="2" fill="none" strokeLinecap="round" />
-      <rect x="14.6" y="8.6" width="6.2" height="4.2" rx="1.4" fill="var(--m-accent-strong)" />
+    <span className="relative inline-block flex-none" style={{ width: 14, height: 22 }} data-testid="theme-park-badge">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={AMAP_OFFICIAL_ICON.bluePin} alt="" width={14} height={22} className="block" loading="lazy" />
       {count > 1 && (
-        <>
-          <circle cx="25.5" cy="9" r="5.2" fill="var(--m-accent-strong)" stroke="var(--m-on-accent)" strokeWidth="1.2" />
-          <text x="25.5" y="11.4" textAnchor="middle" fontSize="6.6" fontWeight="800" fill="var(--m-on-accent)">{count}</text>
-        </>
+        <span className="absolute -right-1.5 -top-1 inline-flex h-3 min-w-3 items-center justify-center rounded-full bg-[var(--m-accent-strong)] px-0.5 font-extrabold text-[var(--m-on-accent)]"
+          style={{ fontSize: 8 }}>
+          {count}
+        </span>
       )}
-    </svg>
+    </span>
   )
 }

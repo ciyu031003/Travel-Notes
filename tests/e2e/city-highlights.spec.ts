@@ -93,10 +93,9 @@ test.describe('城市景点地图', () => {
     await expect(section.getByTestId('trip-offline-map')).toBeVisible()
     const ring = section.getByTestId('offline-attraction-ring')
     await expect(ring).toBeVisible()
-    // 3 个 5A 合成一枚徽章，数字 3 由 React 直接渲染（SVG text）
-    const badges = await ring.evaluate((el) => Array.from(el.querySelectorAll('text')).map((n) => n.textContent || ''))
-    expect(badges).toContain('3')
-    expect(badges).toContain('5A')
+    // 3 个 5A 合成一枚徽章（官方红色 pin + 数字 3）
+    const badgeText = await ring.getByTestId('five-a-badge').first().innerText()
+    expect(badgeText.trim()).toBe('3')
   })
 
   test('景点接口不可用时给出提示，并退回离线示意图', async ({ page }) => {

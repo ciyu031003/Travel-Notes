@@ -308,6 +308,8 @@ export default function PlacePickerSheet({
     const list: MapMarker[] = []
     // 与城市景点地图同口径：同分类近邻合成「带数字」的 3D 徽章
     for (const cluster of clusterAttractions(cityData?.attractions || [], 0.04, ['five-a'])) {
+      // 其他景点交给原生 POI 图层（官方图标），这里只画 5A 与游乐园
+      if (cluster.category === 'scenic') continue
       const label = cluster.count > 1 ? cluster.names[0] + ' 等 ' + cluster.count + ' 处' : cluster.names[0]
       list.push({
         id: 'city-' + cluster.category + '-' + cluster.lat.toFixed(4),
@@ -383,6 +385,7 @@ export default function PlacePickerSheet({
               center={mapCenter}
               zoom={mapZoom}
               markers={mapMarkers}
+              poiLayer
               dark={displayMode.dark}
               liteMode={displayMode.liteMode}
               onMapClick={handleMapClick}

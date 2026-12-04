@@ -33,6 +33,7 @@ export default function AmapView({
   onMarkerClick,
   numbered = false,
   polyline = [],
+  poiLayer = false,
   ariaLabel = '旅行地图',
 }: {
   center: { lat: number; lng: number }
@@ -51,6 +52,11 @@ export default function AmapView({
   numbered?: boolean
   /** 路线折线：点位按顺序连线（≥2 个才画） */
   polyline?: Array<{ lat: number; lng: number }>
+  /**
+   * 打开高德原生 POI 图层：地铁站/景点/商街/创意园等由高德官方绘制图标与文字，
+   * 直接复用官方设计（城市级地图推荐开启；路线图可关掉避免图面太花）。
+   */
+  poiLayer?: boolean
   ariaLabel?: string
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -177,6 +183,16 @@ export default function AmapView({
     }
   }, [ready, center.lat, center.lng, zoom])
 
+  // 原生 POI 图层：官方地铁/景点/商街/创意园图标（setFeatures 是 2.0 正式 API）
+  useEffect(() => {
+    if (!ready) return
+    try {
+      mapRef.current?.setFeatures(poiLayer ? ['bg', 'point', 'road', 'building'] : ['bg', 'road', 'building'])
+    } catch {
+      // 老版本 SDK 无 setFeatures 时忽略（保持默认图层）
+    }
+  }, [ready, poiLayer])
+
   // 主题跟随：项目是 class 主题（html.dark），地图样式必须跟着切，否则暗色下地图仍是亮白
   useEffect(() => {
     if (!ready) return
@@ -214,9 +230,11 @@ export default function AmapView({
           position: [item.place.lng, item.place.lat],
           title: item.label || item.place.name,
           anchor: 'bottom-center',
-          // 景点高亮层优先用 3D 图标；路线模式用编号圆点；其余走默认点位
+          // 景点高亮层用高德官方图标（5A 红 pin / 游乐园蓝 pin）；scenic 交给原生 POI 图层
           ...(item.kind
-            ? { content: attractionMarkerContent(item.kind, item.count ?? 1), offset: [0, -6] }
+            ? attractionMarkerContent(item.kind, item.count ?? 1)
+              ? { content: attractionMarkerContent(item.kind, item.count ?? 1), offset: [0, -15] }
+              : { content: '', offset: [0, 0] }
             : numbered
               ? { content: routeMarkerContent(index), offset: [0, 0] }
               : {}),

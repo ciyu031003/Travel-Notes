@@ -22,56 +22,35 @@ export function routeMarkerContent(index: number): string {
 export type AttractionMarkerKind = 'five-a' | 'theme-park' | 'scenic'
 
 /**
- * 景点标记的 3D 悬浮图标（内联 SVG + SMIL，无需外部 CSS）。
- *  · 5A：金色 3D 徽章 + 「5A」字样 + 底部投影，轻微上下浮动；
- *  · 游乐园：玫瑰色圆徽章 + 过山车轨道/小车图形；
- *  · 其他景点：小圆点 + 白描边（避免图标淹没地图）。
- * 颜色全部走主题变量，深浅色自动跟随。
+ * 官方图标素材（高德官方 demo center 提供的 POI marker，红/蓝两种，地图上常见的那套）
+ *  · 5A：红色水滴 pin（官方红标）+ 数字气泡；
+ *  · 游乐园：官方蓝色 pin（mark_bs）+ 数字气泡；
+ *  · 其他景点：不再单独画点 —— 打开高德原生 POI 图层（setFeatures point）后，
+ *    官方会按类型自动画景点/地铁/创意园/商街等图标与文字，用官方设计即可。
  */
+export const AMAP_OFFICIAL_ICON = {
+  redPin: 'https://a.amap.com/jsapi_demos/static/demo-center/icons/poi-marker-red.png',
+  bluePin: 'https://webapi.amap.com/theme/v1.3/markers/n/mark_bs.png',
+} as const
+
 export function attractionMarkerContent(kind: AttractionMarkerKind, count = 1): string {
-  const float = '<animateTransform attributeName="transform" type="translate" values="0 0;0 -3.2;0 0" dur="2.8s" repeatCount="indefinite" />'
-  const shadow = '<ellipse cx="16" cy="34" rx="9" ry="2.6" fill="var(--m-accent-strong)" opacity="0.22" />'
-  if (kind === 'five-a') {
-    return (
-      '<div style="width:32px;height:38px;position:relative">' +
-      '<svg width="32" height="38" viewBox="0 0 32 38" aria-hidden="true">' +
-      shadow +
-      '<g>' +
-      float +
-      '<path d="M16 2 L29 8 V22 L16 34 L3 22 V8 Z" fill="var(--m-accent-strong)" />' +
-      '<path d="M16 5.5 L26 10 V20.5 L16 30 L6 20.5 V10 Z" fill="var(--m-on-accent)" opacity="0.92" />' +
-      (count > 1
-        ? '<text x="16" y="21" text-anchor="middle" font-size="11" font-weight="800" fill="var(--m-accent-strong)" font-family="system-ui, sans-serif">' + count + '</text>' +
-          '<text x="16" y="27" text-anchor="middle" font-size="6.4" font-weight="700" fill="var(--m-accent-strong)" opacity="0.85" font-family="system-ui, sans-serif">5A</text>'
-        : '<text x="16" y="20.5" text-anchor="middle" font-size="9.5" font-weight="800" fill="var(--m-accent-strong)" font-family="system-ui, sans-serif">5A</text>') +
-      '</g></svg></div>'
-    )
-  }
-  if (kind === 'theme-park') {
-    return (
-      '<div style="width:32px;height:38px;position:relative">' +
-      '<svg width="32" height="38" viewBox="0 0 32 38" aria-hidden="true">' +
-      shadow +
-      '<g>' +
-      float +
-      '<circle cx="16" cy="18" r="13" fill="var(--m-accent-strong)" />' +
-      '<circle cx="16" cy="18" r="10.4" fill="var(--m-on-accent)" opacity="0.94" />' +
-      // 过山车轨道 + 小车
-      '<path d="M8 23 C11 15 14 20 17 14 C19.5 9.5 22.5 12 24 16" stroke="var(--m-accent-strong)" stroke-width="2" fill="none" stroke-linecap="round" />' +
-      '<rect x="14.6" y="8.6" width="6.2" height="4.2" rx="1.4" fill="var(--m-accent-strong)" />' +
-      (count > 1
-        ? '<circle cx="25.5" cy="9" r="5.2" fill="var(--m-accent-strong)" stroke="var(--m-on-accent)" stroke-width="1.2" />' +
-          '<text x="25.5" y="11.4" text-anchor="middle" font-size="6.6" font-weight="800" fill="var(--m-on-accent)">' + count + '</text>'
-        : '') +
-      '</g></svg></div>'
-    )
-  }
+  if (kind === 'scenic') return ''
+  const isFiveA = kind === 'five-a'
+  const src = isFiveA ? AMAP_OFFICIAL_ICON.redPin : AMAP_OFFICIAL_ICON.bluePin
+  const width = isFiveA ? 29 : 22
+  const height = isFiveA ? 40 : 38
+  const badge = count > 1 ? String(count) : isFiveA ? '5A' : ''
   return (
-    '<div style="width:16px;height:16px;border-radius:50%;background:var(--m-accent-strong);' +
-    'border:2px solid var(--m-on-accent);box-shadow:0 2px 6px rgba(0,0,0,.28)"></div>'
+    '<div style="position:relative;width:' + width + 'px;height:' + height + 'px">' +
+    '<img src="' + src + '" alt="" style="display:block;width:' + width + 'px;height:' + height + 'px" />' +
+    (badge
+      ? '<span style="position:absolute;left:50%;top:' + (isFiveA ? 4 : 3) + 'px;transform:translateX(-50%);' +
+        'font:800 ' + (count > 1 ? 11 : 9) + 'px/1 system-ui;color:var(--m-on-accent);text-shadow:0 1px 2px rgba(0,0,0,.35)">' +
+        badge + '</span>'
+      : '') +
+    '</div>'
   )
 }
-
 /** 折线颜色：优先读主题 accent（调用方传入），读不到时回退 */
 export function routeStrokeColor(accent?: string | null): string {
   return (accent && accent.trim()) || ROUTE_FALLBACK_COLOR
