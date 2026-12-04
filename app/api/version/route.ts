@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.32：接入 Web端(JS API) Key——选点、旅行/计划目的地、路线与打卡地图全部切到真实高德底图（无 Key/离线仍自动降级）；城市景点 3D 图标支持点击查看详情（5A 合并徽章列出具体景点）。',
+    changelog: process.env.APP_CHANGELOG || '1.30.33：景点标识改用高德官方设计——开启原生 POI 图层（地铁/景点/商街/创意园由高德官方图标与文字呈现），5A/游乐园改用官方红/蓝 POI 图钉并保留数字与数量角标，与高德地图视觉一致。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
