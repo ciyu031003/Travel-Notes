@@ -27,6 +27,7 @@ import {
   prismaSpacePlanRepository,
   parseTasks,
   type PlanMeta,
+  type PlanVisibility,
   type PlanTask,
   type PlanTaskKind,
   type SpacePlanRecord,
@@ -84,6 +85,8 @@ export interface CreatePlanInput {
   budget?: number | null
   note?: string | null
   status?: string
+  /** 可见性：PRIVATE 仅自己 / SPACE 空间成员 / PUBLIC 公开（进同城推荐库） */
+  visibility?: string
   tasks?: PlanTaskInput[]
   // —— P1a 规划引擎输入（可选；给了起止日期才会生成天/块骨架）——
   departureCity?: string | null
@@ -141,6 +144,15 @@ function normalizeBudget(value: unknown): number | null {
   if (!Number.isFinite(n) || n < 0) throw new Error('预算需为不小于 0 的数字')
   if (n > 100_000_000) throw new Error('预算数值过大')
   return Math.round(n * 100) / 100
+}
+
+const PLAN_VISIBILITIES: PlanVisibility[] = ['PRIVATE', 'SPACE', 'PUBLIC']
+
+/** 可见性归一化：默认 SPACE（= 老计划的行为，空间内共享）；非法值报错而不是静默降级 */
+function normalizePlanVisibility(value: unknown): PlanVisibility {
+  if (value === undefined || value === null || value === '') return 'SPACE'
+  if (!PLAN_VISIBILITIES.includes(value as PlanVisibility)) throw new Error('计划可见性不合法')
+  return value as PlanVisibility
 }
 
 function normalizeStatus(value: unknown): SpacePlanStatus {
@@ -656,6 +668,7 @@ export class SpacePlanService {
       budget,
       note,
       status: normalizeStatus(input.status),
+      visibility: normalizePlanVisibility(input.visibility),
       tasks: normalizeTasks(input.tasks, actor.username),
       planMeta: itinerary ? buildPlanMeta(itinerary, input) : null,
       createdById: actor.userId ?? null,
@@ -719,6 +732,7 @@ export class SpacePlanService {
     if (endDate !== undefined) patch.endDate = endDate
     if (input.budget !== undefined) patch.budget = normalizeBudget(input.budget)
     if (input.status !== undefined) patch.status = normalizeStatus(input.status)
+    if (input.visibility !== undefined) patch.visibility = normalizePlanVisibility(input.visibility)
 
     // 清单：优先处理单条勾选（并发安全），否则整表替换
     if (input.toggleTask) {

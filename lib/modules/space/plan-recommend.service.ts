@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/db'
-import { mapRecommendRows, type RecommendRow, type RecommendedPlan } from './plan-recommend'
+import { mapPlanRecommendRows, mapRecommendRows, type RecommendPlanRow, type RecommendRow, type RecommendedPlan } from './plan-recommend'
 
 /**
  * 公开行程推荐：按目的地关键字找「旅行圈里别人公开过的同地旅行」，返回可导入的行程骨架。
@@ -47,12 +47,43 @@ export async function recommendPublicPlans(params: {
     },
   })
 
-  return mapRecommendRows(rows as unknown as RecommendRow[], {
+  // 第二个来源：**公开的空间计划**（visibility=PUBLIC）。这是用户自己勾选公开后进入推荐库的，
+  // 与旅行圈公开旅行同构：只读、不缓存、不含私人信息。
+  const planRows = await prisma.spaceTravelPlan.findMany({
+    where: { visibility: 'PUBLIC', destination: { contains: keyword } } as never,
+    orderBy: { updatedAt: 'desc' },
+    take: 30,
+    select: {
+      id: true,
+      title: true,
+      destination: true,
+      createdBy: true,
+      days: {
+        orderBy: { sortOrder: 'asc' },
+        take: 15,
+        select: {
+          sortOrder: true,
+          title: true,
+          items: { orderBy: { sortOrder: 'asc' }, take: 15, select: { title: true, kind: true, place: true, lat: true, lng: true } },
+        },
+      },
+    },
+  })
+
+  const travelPlans = mapRecommendRows(rows as unknown as RecommendRow[], {
     keyword,
     days: params.days ?? null,
-    limit: params.limit ?? 3,
+    limit: 6,
     // 刻意不给缺坐标的行程项塞「城市中心」：多个地点会叠成同一个点，导入后地图上只剩一个标记。
     // 只有真实坐标才进地图；纯文本项照常展示在推荐卡片的地点数里。
     fallbackCenter: null,
   })
+  const spacePlans = mapPlanRecommendRows(planRows as unknown as RecommendPlanRow[], {
+    keyword,
+    days: params.days ?? null,
+    limit: 6,
+  })
+  return [...travelPlans, ...spacePlans]
+    .sort((a, b) => b.score - a.score || b.itemCount - a.itemCount)
+    .slice(0, Math.max(1, Math.min(6, params.limit ?? 3)))
 }

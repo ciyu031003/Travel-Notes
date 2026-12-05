@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { buildImportSpots, importDateRange, mapRecommendRows, type RecommendRow } from '@/lib/modules/space/plan-recommend'
+import {
+  buildImportSpots,
+  groupImportByDay,
+  importDateRange,
+  mapPlanRecommendRows,
+  mapRecommendRows,
+  isPlaceholderPlanItem,
+  planItemKindOf,
+  type RecommendRow,
+} from '@/lib/modules/space/plan-recommend'
 
 const row = (over: Partial<RecommendRow> = {}): RecommendRow => ({
   id: 1,
@@ -64,5 +73,100 @@ describe('importDateRange', () => {
   it('按天数生成从今天起的区间', () => {
     const range = importDateRange(3, new Date(2026, 11, 5))
     expect(range).toEqual({ startDate: '2026-12-05', endDate: '2026-12-07' })
+  })
+})
+describe('公开计划来源（mapPlanRecommendRows）', () => {
+  it('映射计划天与块，source=plan，保留坐标与块类型', () => {
+    const [plan] = mapPlanRecommendRows(
+      [
+        {
+          id: 77,
+          title: '大理慢计划',
+          destination: '云南 · 大理',
+          createdBy: 'bob',
+          days: [
+            { sortOrder: 0, items: [{ title: '古城早餐', kind: 'FOOD', place: '人民路', lat: 25.6032, lng: 100.2671 }] },
+            { sortOrder: 1, items: [{ title: '洱海骑行', kind: 'SPOT', place: '洱海', lat: 25.7489, lng: 100.1782 }] },
+          ],
+        },
+      ],
+      { keyword: '大理', days: 2 },
+    )
+    expect(plan.source).toBe('plan')
+    expect(plan.sourceId).toBe(77)
+    expect(plan.authorName).toBe('bob')
+    expect(plan.items.map((item) => item.type)).toEqual(['FOOD', 'SPOT'])
+    expect(plan.items[1]).toMatchObject({ dayIndex: 1, title: '洱海骑行', lat: 25.7489, lng: 100.1782 })
+  })
+
+  it('空计划丢弃；缺坐标的块保留但无坐标', () => {
+    expect(mapPlanRecommendRows([{ id: 1, title: 'x', destination: '大理', days: [] }])).toEqual([])
+    const [plan] = mapPlanRecommendRows([
+      { id: 2, title: 'y', destination: '大理', days: [{ sortOrder: 0, items: [{ title: '只有文字' }] }] },
+    ])
+    expect(plan.items[0].lat).toBeUndefined()
+  })
+})
+
+describe('groupImportByDay', () => {
+  it('按天分组、跳过无坐标项、同坐标去重', () => {
+    const groups = groupImportByDay({
+      items: [
+        { dayIndex: 0, title: 'A', place: 'A', type: 'SPOT', lat: 1, lng: 2 },
+        { dayIndex: 0, title: 'A', place: 'A', type: 'SPOT', lat: 1, lng: 2 },
+        { dayIndex: 1, title: 'B', place: 'B', type: 'FOOD', lat: 3, lng: 4 },
+        { dayIndex: 1, title: 'C', type: 'SPOT' },
+      ],
+    })
+    expect(groups).toEqual([
+      { dayIndex: 0, items: [{ name: 'A', lat: 1, lng: 2, kind: 'SPOT' }] },
+      { dayIndex: 1, items: [{ name: 'B', lat: 3, lng: 4, kind: 'FOOD' }] },
+    ])
+  })
+})
+
+describe('planItemKindOf', () => {
+  it('已知类型映射，未知按 SPOT', () => {
+    expect(planItemKindOf('FOOD')).toBe('FOOD')
+    expect(planItemKindOf('transport')).toBe('TRANSPORT')
+    expect(planItemKindOf('SOMETHING')).toBe('SPOT')
+    expect(planItemKindOf(null)).toBe('SPOT')
+  })
+})
+describe('isPlaceholderPlanItem', () => {
+  it('引擎骨架占位块识别（不导入）', () => {
+    expect(isPlaceholderPlanItem({ title: '待定出发地 → 云南 大理' })).toBe(true)
+    expect(isPlaceholderPlanItem({ title: '云南 · 大理（酒店位置）' })).toBe(true)
+    expect(isPlaceholderPlanItem({ title: '云南 · 大理（本地菜…）' })).toBe(true)
+    expect(isPlaceholderPlanItem({ title: '云南 · 大理', place: '云南 · 大理（具体待定）' })).toBe(true)
+  })
+
+  it('真实地点保留（哪怕名字带括号）', () => {
+    expect(isPlaceholderPlanItem({ title: '大理古城（南门）', place: '大理古城（南门）' })).toBe(false)
+    expect(isPlaceholderPlanItem({ title: '洱海骑行', place: '洱海生态廊道' })).toBe(false)
+    expect(isPlaceholderPlanItem({ title: '人民路小吃' })).toBe(false)
+  })
+})
+
+describe('mapPlanRecommendRows 过滤占位块', () => {
+  it('占位块不进推荐，真实块保留', () => {
+    const [plan] = mapPlanRecommendRows([
+      {
+        id: 9,
+        title: '大理计划',
+        destination: '大理',
+        days: [
+          {
+            sortOrder: 0,
+            items: [
+              { title: '待定出发地 → 云南 大理', place: '云南 · 大理（具体待定）', lat: 25.6, lng: 100.2 },
+              { title: '大理古城', place: '大理古城', lat: 25.6065, lng: 100.2676 },
+            ],
+          },
+        ],
+      },
+    ])
+    expect(plan.items).toHaveLength(1)
+    expect(plan.items[0].title).toBe('大理古城')
   })
 })

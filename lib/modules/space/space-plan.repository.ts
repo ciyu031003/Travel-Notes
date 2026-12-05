@@ -11,6 +11,8 @@ import { prisma } from '../../db'
 import { Prisma } from '@prisma/client'
 
 export type SpacePlanStatus = 'PLANNING' | 'CONFIRMED' | 'DONE'
+/** 计划可见性（与 Travel/Memory 同三档） */
+export type PlanVisibility = 'PRIVATE' | 'SPACE' | 'PUBLIC'
 export type PlanTaskKind = 'TODO' | 'PACK' | 'PLACE'
 
 export interface PlanTask {
@@ -45,6 +47,8 @@ export interface SpacePlanRecord {
   budget: number | null
   note: string | null
   status: SpacePlanStatus
+  /** 可见性：PRIVATE 仅自己 / SPACE 空间成员 / PUBLIC 公开（进入同城计划推荐库） */
+  visibility: PlanVisibility
   tasks: PlanTask[]
   /** 清单项总数 / 已完成数（列表页直接展示进度，不必前端再算） */
   taskCount: number
@@ -75,6 +79,7 @@ export interface CreatePlanInput {
   budget: number | null
   note: string | null
   status: SpacePlanStatus
+  visibility?: PlanVisibility
   tasks: PlanTask[]
   /** 引擎输入与元信息（创建计划时由 plan-engine 生成；不传 = 不写） */
   planMeta?: PlanMeta | null
@@ -92,6 +97,7 @@ export interface UpdatePlanPatch {
   budget?: number | null
   note?: string | null
   status?: SpacePlanStatus
+  visibility?: PlanVisibility
   tasks?: PlanTask[]
   convertedTravelId?: number | null
 }
@@ -149,6 +155,7 @@ const PLAN_SELECT = {
   budget: true,
   note: true,
   status: true,
+  visibility: true,
   tasks: true,
   planMeta: true,
   coverMediaId: true,
@@ -195,6 +202,7 @@ function serialize(row: PlanRow, tasks: PlanTask[]): SpacePlanRecord {
     budget: typeof row.budget === 'number' ? row.budget : null,
     note: row.note ?? null,
     status: (row.status ?? 'PLANNING') as SpacePlanStatus,
+    visibility: ((row.visibility ?? 'SPACE') as PlanVisibility),
     tasks,
     taskCount: tasks.length,
     taskDoneCount: doneCount,
@@ -228,6 +236,7 @@ export function buildPlanUpdateData(patch: UpdatePlanPatch): Prisma.SpaceTravelP
   if (patch.budget !== undefined) data.budget = patch.budget
   if (patch.note !== undefined) data.note = patch.note
   if (patch.status !== undefined) data.status = patch.status
+  if (patch.visibility !== undefined) data.visibility = patch.visibility
   if (patch.tasks !== undefined) data.tasks = toJsonTasks(patch.tasks)
   if (patch.planMeta !== undefined) {
     data.planMeta = patch.planMeta == null ? Prisma.DbNull : (patch.planMeta as unknown as Prisma.InputJsonValue)
@@ -253,6 +262,7 @@ export class PrismaSpacePlanRepository {
         budget: input.budget,
         note: input.note,
         status: input.status,
+        visibility: input.visibility ?? 'SPACE',
         tasks: toJsonTasks(input.tasks),
         planMeta: input.planMeta == null ? undefined : (input.planMeta as unknown as Prisma.InputJsonValue),
         createdById: input.createdById,

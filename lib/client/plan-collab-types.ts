@@ -9,6 +9,8 @@
 import type { PlanItemDetail } from '@/lib/modules/space/plan-item-detail.types'
 
 export type PlanStatus = 'PLANNING' | 'CONFIRMED' | 'DONE'
+/** 计划可见性：PRIVATE 仅自己 / SPACE 空间成员 / PUBLIC 公开（进入同城计划推荐库） */
+export type PlanVisibility = 'PRIVATE' | 'SPACE' | 'PUBLIC'
 export type PlanTaskKind = 'TODO' | 'PACK' | 'PLACE'
 export type PlanItemKind = 'TRANSPORT' | 'HOTEL' | 'FOOD' | 'SPOT' | 'ACTIVITY' | 'FLEX'
 
@@ -32,6 +34,8 @@ export interface PlanRecord {
   budget: number | null
   note: string | null
   status: PlanStatus
+  /** 可见性：老计划接口未返回时按 SPACE 处理 */
+  visibility?: PlanVisibility
   tasks: PlanTaskRow[]
   taskCount: number
   taskDoneCount: number

@@ -21,6 +21,10 @@ export interface RecommendedPlanItem {
 }
 
 export interface RecommendedPlan {
+  /** 数据来源：travel=旅行圈公开旅行 / plan=公开的空间计划 */
+  source: 'travel' | 'plan'
+  /** 来源主键（travelId 或 planId）；客户端用它做列表 key */
+  sourceId: number
   travelId: number
   slug: string
   title: string
@@ -98,6 +102,8 @@ export function mapRecommendRows(
     const score = locationHit * 20 - daysDelta * 6 + Math.min(items.length, 12)
 
     plans.push({
+      source: 'travel',
+      sourceId: row.id,
       travelId: row.id,
       slug: row.slug,
       title: row.title,
@@ -137,4 +143,118 @@ export function importDateRange(days: number, today = new Date()): { startDate: 
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate())
   const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + total - 1)
   return { startDate: fmt(start), endDate: fmt(end) }
+}
+export interface RecommendPlanRow {
+  id: number
+  title: string
+  destination: string | null
+  createdBy?: string | null
+  days: Array<{
+    sortOrder: number
+    title?: string | null
+    items: Array<{
+      title: string
+      kind?: string | null
+      place?: string | null
+      lat?: number | null
+      lng?: number | null
+    }>
+  }>
+}
+
+/** 空间计划 → 推荐卡片（与旅行来源同构，source='plan'） */
+export function mapPlanRecommendRows(
+  rows: readonly RecommendPlanRow[],
+  options: { keyword?: string; days?: number | null; limit?: number } = {},
+): RecommendedPlan[] {
+  const keyword = (options.keyword || '').trim()
+  const limit = Math.max(1, Math.min(6, options.limit ?? 3))
+  const plans: RecommendedPlan[] = []
+  for (const row of rows) {
+    const days = Array.isArray(row.days) ? row.days : []
+    const items: RecommendedPlanItem[] = []
+    days.forEach((day, dayIndex) => {
+      const list = Array.isArray(day?.items) ? day.items : []
+      for (const item of list) {
+        const title = (item?.title || '').trim()
+        if (!title) continue
+        if (isPlaceholderPlanItem(item)) continue
+        const lat = Number(item?.lat)
+        const lng = Number(item?.lng)
+        const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+        items.push({
+          dayIndex,
+          title,
+          type: planItemKindOf(item?.kind),
+          ...((item?.place || '').trim() ? { place: String(item.place).trim() } : {}),
+          ...(hasCoords ? { lat, lng } : {}),
+        })
+        if (items.length >= MAX_ITEMS_PER_PLAN) break
+      }
+    })
+    if (items.length === 0) continue
+    const dayCount = Math.max(1, days.length)
+    const locationHit = keyword && row.destination && row.destination.includes(keyword) ? 1 : 0
+    const daysDelta = options.days ? Math.abs(dayCount - options.days) : 0
+    plans.push({
+      source: 'plan',
+      sourceId: row.id,
+      travelId: row.id,
+      slug: '',
+      title: row.title,
+      location: row.destination ?? null,
+      authorName: row.createdBy || null,
+      days: dayCount,
+      itemCount: items.length,
+      score: locationHit * 20 - daysDelta * 6 + Math.min(items.length, 12),
+      items,
+    })
+  }
+  return plans.sort((a, b) => b.score - a.score || b.itemCount - a.itemCount).slice(0, limit)
+}
+
+/**
+ * 是否是「引擎骨架占位块」——这类块不该进推荐/导入。
+ *
+ * 计划引擎会给没定细节的时段建占位块：标题/地点形如「待定出发地 → 云南…」
+ * 「云南 · 大理（酒店位置）」「云南 · 大理（本地菜…）」「…（具体待定）」。
+ * 它们不是真实景点，坐标也是城市中心兜底 —— 导进来只会在计划里塞一堆垃圾块。
+ * 只按**明确的占位关键词**过滤，真实地点名（哪怕带括号，如「大理古城（南门）」）保留。
+ */
+export function isPlaceholderPlanItem(item: { title?: string | null; place?: string | null }): boolean {
+  const text = String(item.title || '') + ' ' + String(item.place || '')
+  return /待定|酒店位置|酒店附近|具体待|本地菜|出发地|返程/.test(text)
+}
+
+/** 行程项类型 → 计划块类型（只映射确定语义，其余按 SPOT） */
+export function planItemKindOf(type: string | null | undefined): 'TRANSPORT' | 'HOTEL' | 'FOOD' | 'SPOT' | 'ACTIVITY' | 'FLEX' {
+  const normalized = String(type || '').toUpperCase()
+  if (normalized === 'FOOD') return 'FOOD'
+  if (normalized === 'TRANSPORT') return 'TRANSPORT'
+  if (normalized === 'HOTEL') return 'HOTEL'
+  if (normalized === 'ACTIVITY') return 'ACTIVITY'
+  if (normalized === 'FLEX') return 'FLEX'
+  return 'SPOT'
+}
+
+/** 把推荐行程按天分组（导入时保留原计划的逐日结构） */
+export function groupImportByDay(plan: Pick<RecommendedPlan, 'items'>): Array<{
+  dayIndex: number
+  items: Array<{ name: string; lat: number; lng: number; kind: string }>
+}> {
+  const groups = new Map<number, Array<{ name: string; lat: number; lng: number; kind: string }>>()
+  const seen = new Set<string>()
+  for (const item of plan.items) {
+    const name = (item.place || item.title || '').trim()
+    if (!name || item.lat == null || item.lng == null) continue
+    const key = name + '@' + item.lat.toFixed(4) + ',' + item.lng.toFixed(4)
+    if (seen.has(key)) continue
+    seen.add(key)
+    const list = groups.get(item.dayIndex) ?? []
+    list.push({ name, lat: item.lat, lng: item.lng, kind: planItemKindOf(item.type) })
+    groups.set(item.dayIndex, list)
+  }
+  return Array.from(groups.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([dayIndex, items]) => ({ dayIndex, items }))
 }

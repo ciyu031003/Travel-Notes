@@ -23,6 +23,7 @@ import {
 import type { PlanRecord } from '@/lib/client/plan-collab-types'
 
 export type PlanStatus = 'PLANNING' | 'CONFIRMED' | 'DONE'
+export type PlanVisibility = 'PRIVATE' | 'SPACE' | 'PUBLIC'
 export type PlanTaskKind = 'TODO' | 'PACK' | 'PLACE'
 
 export interface SpacePlanTask {
@@ -61,6 +62,19 @@ export const PLAN_STATUS_ICONS: Record<PlanStatus, LucideIcon> = {
 }
 
 export const PLAN_STATUSES: PlanStatus[] = ['PLANNING', 'CONFIRMED', 'DONE']
+
+/** 计划可见性选项（文案与旅行可见性保持一致，用户不用学第二套） */
+export const PLAN_VISIBILITIES: { value: PlanVisibility; label: string; hint: string }[] = [
+  { value: 'PRIVATE', label: '仅自己', hint: '只有你能看到' },
+  { value: 'SPACE', label: '空间成员', hint: '同一空间的伙伴可见（默认）' },
+  { value: 'PUBLIC', label: '公开', hint: '出现在「其他人这样玩」推荐里，可被同城用户一键导入' },
+]
+
+/** 可见性短标签（列表/详情角标用） */
+export function planVisibilityLabelOf(value?: string | null): string {
+  const hit = PLAN_VISIBILITIES.find((item) => item.value === value)
+  return hit ? hit.label : '空间成员'
+}
 
 export function planStatusLabelOf(status?: string | null): string {
   return (status && PLAN_STATUS_LABELS[status as PlanStatus]) || '规划中'

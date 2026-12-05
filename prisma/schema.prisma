@@ -1048,6 +1048,9 @@ model SpaceTravelPlan {
   /// 规划引擎输入与元信息：{ departureCity, transportMode, pace, interests[], budgetSplit, engineVersion, generatedAt }
   /// 一次写入、不参与协同（协同只发生在天/块上）；适配器 jsonStrings=true，读出可能是字符串，需容错解析。
   planMeta          Json?
+  /// 计划可见性：PRIVATE=仅自己 / SPACE=空间成员 / PUBLIC=公开（可被同城计划推荐到，见 plan-recommend）
+  /// 默认 SPACE：老计划行为不变（空间内共享）。
+  visibility        Visibility      @default(SPACE)
   /// 计划封面媒体 id（P2 接入上传；复用 Media 体系，转换时写入 Travel.coverMediaId）
   coverMediaId      Int?
   /// Yjs 文档修订号：实时服务每次成功提交 plan-doc 后 +1（与 SpacePlanDoc.revision 一致）
@@ -1067,6 +1070,8 @@ model SpaceTravelPlan {
 
   @@index([spaceId, status])
   @@index([spaceId, startDate])
+  /// 公开计划推荐：按可见性 + 目的地匹配（目的地无索引，扫描范围由 visibility 收窄）
+  @@index([visibility, updatedAt])
   @@index([updatedAt])
 }
 

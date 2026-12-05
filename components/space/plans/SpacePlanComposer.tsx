@@ -15,11 +15,12 @@ import { toast } from '@/lib/mobile/toast-store'
 import { apiUrl } from '@/lib/api-base'
 import { cn } from '@/lib/utils'
 import { usePlanRecommend } from '@/lib/plan/use-plan-recommend'
-import { buildImportSpots, importDateRange, type RecommendedPlan } from '@/lib/modules/space/plan-recommend'
+import { buildImportSpots, groupImportByDay, importDateRange, type RecommendedPlan } from '@/lib/modules/space/plan-recommend'
 import { SpaceSheetGroup, SpaceSheetGroups } from '../SpaceSheetGroup'
 import {
   PLAN_BUDGET_SPLIT_PARTS,
   PLAN_STATUSES,
+  PLAN_VISIBILITIES,
   PLAN_TRANSPORT_MODE_LABEL,
   PLAN_TRANSPORT_MODES,
   budgetSplitTotal,
@@ -76,6 +77,8 @@ export function SpacePlanComposer({
   const [destPickerOpen, setDestPickerOpen] = useState(false)
   /** 地图标记的城市/景点（新建计划时收集，保存后落成计划块） */
   const [spots, setSpots] = useState<PlaceRef[]>([])
+  /** 一键导入的「逐日结构」：保存时按原计划第几天落块（比平均分配更贴近推荐行程） */
+  const [importedGroups, setImportedGroups] = useState<ReturnType<typeof groupImportByDay> | null>(null)
   const [spotPickerOpen, setSpotPickerOpen] = useState(false)
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -96,6 +99,8 @@ export function SpacePlanComposer({
   const [split, setSplit] = useState<Record<string, string>>({ transport: '', hotel: '', food: '', ticket: '' })
   const [note, setNote] = useState('')
   const [status, setStatus] = useState<PlanStatus>('PLANNING')
+  /** 可见性：默认空间成员（与老计划行为一致）；公开后会进「其他人这样玩」推荐库 */
+  const [visibility, setVisibility] = useState<'PRIVATE' | 'SPACE' | 'PUBLIC'>('SPACE')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   /**
@@ -115,6 +120,7 @@ export function SpacePlanComposer({
     setBudget(plan?.budget != null ? String(plan.budget) : '')
     setNote(plan?.note || '')
     setStatus(plan?.status || 'PLANNING')
+    setVisibility((plan?.visibility || 'SPACE') as 'PRIVATE' | 'SPACE' | 'PUBLIC')
     const meta = (plan?.planMeta ?? null) as Record<string, unknown> | null
     setDepartureCity(planDepartureCityOf(meta))
     setTransportMode(planTransportModeOf(meta?.transportMode) ?? '')
@@ -151,6 +157,8 @@ export function SpacePlanComposer({
         })),
       ])
     }
+    const groups = groupImportByDay(plan)
+    setImportedGroups(groups.length > 0 ? groups : null)
     if (!destination.trim() && plan.location) setDestination(plan.location)
     if (!startDate || !endDate) {
       const range = importDateRange(plan.days)
@@ -203,6 +211,8 @@ export function SpacePlanComposer({
       // 计划级引擎输入：新建时直接参与骨架生成（交通方式决定第一天的交通块文案/时长）
       departureCity: departureCity.trim() || null,
       transportMode: planTransportModeOf(transportMode) ?? undefined,
+      // 可见性：新建与编辑都写（公开后计划会进入同城推荐库）
+      visibility,
       ...(editing ? { status, planMeta: mergedMeta } : {}),
     }
     try {
@@ -236,36 +246,61 @@ export function SpacePlanComposer({
         const patchJson = await patchRes.json().catch(() => ({}))
         if (patchRes.ok && patchJson.plan) saved = patchJson.plan as SpacePlan
       }
-      // 新建时把「地图标记」的城市/景点落成计划块（按天轮转分配；失败不阻塞保存）
-      if (!editing && saved && spots.length > 0) {
+      // 新建时把「地图标记 / 导入行程」落成计划块：
+      //  · 有一键导入的逐日结构 → 按原来的第几天落块（更贴近推荐行程）；
+      //  · 否则按「地图标记」轮转分配（老行为）。
+      if (!editing && saved && (spots.length > 0 || (importedGroups && importedGroups.length > 0))) {
         try {
           const detailRes = await fetch(apiUrl('/api/spaces/' + spaceId + '/plans/' + saved.id), { credentials: 'include' })
           const detail = (await detailRes.json().catch(() => null)) as { days?: Array<{ id: number }> } | null
           const days = Array.isArray(detail?.days) ? detail.days : []
           if (days.length > 0) {
-            let created = 0
-            for (let index = 0; index < spots.length; index += 1) {
-              const spot = spots[index]
-              const day = days[index % days.length]
-              const itemRes = await fetch(apiUrl('/api/spaces/' + spaceId + '/plans/' + saved.id + '/items'), {
-                method: 'POST',
-                credentials: 'include',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  dayId: day.id,
+            /** 用户可能在界面上删掉了某些标记：只保留还在 spots 里的坐标 */
+            const keptKeys = new Set(spots.map((spot) => spot.lat.toFixed(4) + ',' + spot.lng.toFixed(4)))
+            const groups = (importedGroups ?? []).filter((group) =>
+              group.items.some((item) => keptKeys.has(item.lat.toFixed(4) + ',' + item.lng.toFixed(4))),
+            )
+            const planned: Array<{ dayId: number; kind: string; title: string; place: string; lat: number; lng: number }> = []
+            if (groups.length > 0) {
+              for (const group of groups) {
+                const day = days[Math.min(group.dayIndex, days.length - 1)]
+                for (const item of group.items) {
+                  if (!keptKeys.has(item.lat.toFixed(4) + ',' + item.lng.toFixed(4))) continue
+                  planned.push({ dayId: day.id, kind: item.kind, title: item.name, place: item.name, lat: item.lat, lng: item.lng })
+                }
+              }
+            } else {
+              spots.forEach((spot, index) => {
+                planned.push({
+                  dayId: days[index % days.length].id,
                   kind: 'SPOT',
                   title: spot.name,
                   place: spot.name,
                   lat: spot.lat,
                   lng: spot.lng,
-                }),
+                })
+              })
+            }
+            let created = 0
+            for (const item of planned) {
+              const itemRes = await fetch(apiUrl('/api/spaces/' + spaceId + '/plans/' + saved.id + '/items'), {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(item),
               })
               if (itemRes.ok) created += 1
             }
-            if (created > 0) toast.success('已把 ' + created + ' 处地图标记放进计划')
+            if (created > 0) {
+              toast.success(
+                groups.length > 0
+                  ? '已按原计划放进 ' + created + ' 个地点（逐日结构已保留）'
+                  : '已把 ' + created + ' 处地图标记放进计划',
+              )
+            }
           }
         } catch {
-          // 地图标记落块失败不影响计划本身保存
+          // 落块失败不影响计划本身保存
         }
       }
       if (saved) onSaved?.(saved)
@@ -433,13 +468,13 @@ export function SpacePlanComposer({
                 </div>
                 <ul className="mt-2 space-y-1.5">
                   {recommend.items.map((plan) => (
-                    <li key={plan.travelId} className="rounded-[12px] bg-[var(--m-surface-solid)] px-2.5 py-2">
+                    <li key={plan.source + '-' + plan.sourceId} className="rounded-[12px] bg-[var(--m-surface-solid)] px-2.5 py-2">
                       <div className="flex items-center gap-2">
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-[13px] font-semibold text-[var(--m-text)]">{plan.title}</p>
                           <p className="truncate text-[11px] text-[var(--m-muted)]">
-                            {plan.authorName ? plan.authorName + ' · ' : ''}
-                            {plan.days} 天 · {plan.itemCount} 处地点
+                            {(plan.source === 'plan' ? '公开计划' : '旅行圈行程') + (plan.authorName ? ' · ' + plan.authorName : '')}
+                            {' · ' + plan.days + ' 天 · ' + plan.itemCount + ' 处地点'}
                           </p>
                         </div>
                         <button
@@ -448,14 +483,14 @@ export function SpacePlanComposer({
                           data-testid={'plan-recommend-import-' + plan.travelId}
                           className="inline-flex h-8 shrink-0 items-center rounded-full bg-[var(--m-accent-strong)] px-3 text-[13px] font-semibold text-[var(--m-on-accent)] active:scale-95"
                         >
-                          一键导入
+                          {importedGroups && importedGroups.length > 0 ? '已导入' : '一键导入'}
                         </button>
                       </div>
                     </li>
                   ))}
                 </ul>
                 <p className="mt-1.5 text-[11px] leading-[16px] text-[var(--m-faint)]">
-                  导入只会把天数与地点填进来，之后你可以随意删改，不会影响原作者。
+                  导入会保留原计划的逐日安排，之后你可以随意删改，不会影响原作者。
                 </p>
               </section>
             )}
@@ -511,6 +546,45 @@ export function SpacePlanComposer({
                 value={endDate}
                 onChange={(e) => setEndDate(e.target.value)}
               />
+            </div>
+          </SpaceSheetGroup>
+
+
+          <SpaceSheetGroup title="谁能看到这个计划">
+            <div className="grid gap-1.5" role="radiogroup" aria-label="计划可见性">
+              {PLAN_VISIBILITIES.map((option) => {
+                const active = visibility === option.value
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    data-testid={'plan-visibility-' + option.value}
+                    onClick={() => setVisibility(option.value)}
+                    className={cn(
+                      'flex items-start gap-2 rounded-[12px] border px-3 py-2 text-left',
+                      active
+                        ? 'border-[var(--ui-space-accent)] bg-[var(--ui-space-accent-soft)]'
+                        : 'border-[var(--m-line)] bg-[var(--m-surface-solid)]',
+                    )}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'mt-0.5 flex h-4 w-4 flex-none items-center justify-center rounded-full border',
+                        active ? 'border-[var(--ui-space-accent)]' : 'border-[var(--m-line)]',
+                      )}
+                    >
+                      {active && <span className="h-2 w-2 rounded-full bg-[var(--ui-space-accent)]" />}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[13px] font-semibold text-[var(--m-text)]">{option.label}</span>
+                      <span className="mt-0.5 block text-[11px] leading-[16px] text-[var(--m-muted)]">{option.hint}</span>
+                    </span>
+                  </button>
+                )
+              })}
             </div>
           </SpaceSheetGroup>
 
