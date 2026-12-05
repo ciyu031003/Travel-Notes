@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.37：目的地精确坐标进入离线链路——本地 SQLite 自愈补列、离线新建把坐标写入本机与同步队列（联网补传不丢精度）、离线详情地图卡也能落到精确位置。',
+    changelog: process.env.APP_CHANGELOG || '1.30.38：编辑旅行也能地图选点（选景点回填并记录精确坐标）；修复改标题保存后页面弹回旧地址/旧标题（弹层历史顶掉导航）。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
