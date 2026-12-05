@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.42：计划可见性（仅自己/空间成员/公开），公开计划进入同城推荐库；一键导入保留原计划逐日结构；过滤规划引擎占位块。',
+    changelog: process.env.APP_CHANGELOG || '1.30.43：推荐导入保留原行程时间（逐日 + 时刻）；推荐卡片新增「看安排」逐日预览；修正占位块误判。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
