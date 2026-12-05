@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildImportSpots,
+  formatPlanItemTime,
   groupImportByDay,
   importDateRange,
   mapPlanRecommendRows,
   mapRecommendRows,
   isPlaceholderPlanItem,
   planItemKindOf,
+  previewDays,
   type RecommendRow,
 } from '@/lib/modules/space/plan-recommend'
 
@@ -139,6 +141,10 @@ describe('isPlaceholderPlanItem', () => {
     expect(isPlaceholderPlanItem({ title: '云南 · 大理（酒店位置）' })).toBe(true)
     expect(isPlaceholderPlanItem({ title: '云南 · 大理（本地菜…）' })).toBe(true)
     expect(isPlaceholderPlanItem({ title: '云南 · 大理', place: '云南 · 大理（具体待定）' })).toBe(true)
+    expect(isPlaceholderPlanItem({ title: '退房（行李可寄存前台）', place: '云南 · 大理（酒店）' })).toBe(true)
+    expect(isPlaceholderPlanItem({ title: '入住 大理 酒店', place: '云南 · 大理（酒店）' })).toBe(true)
+    expect(isPlaceholderPlanItem({ title: '找一家本地菜', place: '云南 · 大理（本地菜）' })).toBe(true)
+    expect(isPlaceholderPlanItem({ title: '古城早餐', place: '人民路' })).toBe(false)
   })
 
   it('真实地点保留（哪怕名字带括号）', () => {
@@ -168,5 +174,71 @@ describe('mapPlanRecommendRows 过滤占位块', () => {
     ])
     expect(plan.items).toHaveLength(1)
     expect(plan.items[0].title).toBe('大理古城')
+  })
+})
+describe('导入时间轴（保留原时间，落到目标天的同一时刻）', () => {
+  it('计划来源带 startAt/endAt，groupImportByDay 一并带出', () => {
+    const [plan] = mapPlanRecommendRows([
+      {
+        id: 1,
+        title: '带时间的计划',
+        destination: '大理',
+        days: [
+          {
+            sortOrder: 0,
+            items: [
+              {
+                title: '古城早餐',
+                place: '人民路',
+                lat: 25.6,
+                lng: 100.2,
+                startAt: '2026-12-20T09:30:00.000Z',
+                endAt: '2026-12-20T10:10:00.000Z',
+              },
+            ],
+          },
+        ],
+      },
+    ])
+    expect(plan.items[0].startAt).toBe('2026-12-20T09:30:00.000Z')
+    const [group] = groupImportByDay(plan)
+    expect(group.items[0]).toMatchObject({ name: '人民路', startAt: '2026-12-20T09:30:00.000Z' })
+  })
+
+  it('旅行来源 startTime/endTime 同样带出（墙上时间按 UTC 取）', () => {
+    const [plan] = mapRecommendRows([
+      {
+        id: 2,
+        slug: 'x',
+        title: '旅行',
+        location: '大理',
+        days: [
+          {
+            sortOrder: 0,
+            itineraryItems: [
+              { title: '洱海骑行', type: 'SPOT', startTime: '2026-11-02T08:15:00.000Z', location: { name: '洱海', latitude: 25.7, longitude: 100.2 } },
+            ],
+          },
+        ],
+      },
+    ])
+    expect(plan.items[0].startAt).toBe('2026-11-02T08:15:00.000Z')
+  })
+
+  it('formatPlanItemTime / previewDays', () => {
+    expect(formatPlanItemTime('2026-12-20T09:30:00.000Z')).toBe('09:30')
+    expect(formatPlanItemTime(undefined)).toBe('')
+    expect(formatPlanItemTime('oops')).toBe('')
+    const days = previewDays({
+      items: [
+        { dayIndex: 0, title: '古城早餐', type: 'FOOD', startAt: '2026-12-20T09:30:00.000Z' },
+        { dayIndex: 0, title: '人民路', type: 'SPOT', place: '人民路' },
+        { dayIndex: 1, title: '洱海骑行', type: 'SPOT', place: '洱海', startAt: '2026-12-21T08:00:00.000Z' },
+        { dayIndex: 1, title: '退房（行李可寄存前台）', type: 'HOTEL', place: '云南 · 大理（酒店）' },
+      ],
+    })
+    expect(days).toHaveLength(2)
+    expect(days[0].items[0]).toEqual({ time: '09:30', title: '古城早餐' })
+    expect(days[1].items[0].time).toBe('08:00')
   })
 })

@@ -15,7 +15,13 @@ import { toast } from '@/lib/mobile/toast-store'
 import { apiUrl } from '@/lib/api-base'
 import { cn } from '@/lib/utils'
 import { usePlanRecommend } from '@/lib/plan/use-plan-recommend'
-import { buildImportSpots, groupImportByDay, importDateRange, type RecommendedPlan } from '@/lib/modules/space/plan-recommend'
+import {
+  buildImportSpots,
+  groupImportByDay,
+  importDateRange,
+  previewDays,
+  type RecommendedPlan,
+} from '@/lib/modules/space/plan-recommend'
 import { SpaceSheetGroup, SpaceSheetGroups } from '../SpaceSheetGroup'
 import {
   PLAN_BUDGET_SPLIT_PARTS,
@@ -79,6 +85,8 @@ export function SpacePlanComposer({
   const [spots, setSpots] = useState<PlaceRef[]>([])
   /** 一键导入的「逐日结构」：保存时按原计划第几天落块（比平均分配更贴近推荐行程） */
   const [importedGroups, setImportedGroups] = useState<ReturnType<typeof groupImportByDay> | null>(null)
+  /** 展开查看某条推荐行程的逐日安排（key = source-sourceId） */
+  const [previewKey, setPreviewKey] = useState<string | null>(null)
   const [spotPickerOpen, setSpotPickerOpen] = useState(false)
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -260,13 +268,48 @@ export function SpacePlanComposer({
             const groups = (importedGroups ?? []).filter((group) =>
               group.items.some((item) => keptKeys.has(item.lat.toFixed(4) + ',' + item.lng.toFixed(4))),
             )
-            const planned: Array<{ dayId: number; kind: string; title: string; place: string; lat: number; lng: number }> = []
+            /** 目标天的日期（引擎按日期生成天；缺日期时只落地点不落时间） */
+            const dayDateOf = (index: number): string | null => {
+              const raw = (days[index] as { date?: string | null } | undefined)?.date
+              if (!raw) return null
+              return String(raw).slice(0, 10)
+            }
+            /** 把源计划的时间（HH:mm）落到目标天的同一天：墙上时间语义，用 UTC 构造与后端一致 */
+            const atTargetDay = (dayIndex: number, iso?: string): string | undefined => {
+              if (!iso) return undefined
+              const source = new Date(iso)
+              if (Number.isNaN(source.getTime())) return undefined
+              const dayDate = dayDateOf(Math.min(dayIndex, days.length - 1))
+              if (!dayDate) return undefined
+              const [y, m, d] = dayDate.split('-').map(Number)
+              if (!y || !m || !d) return undefined
+              return new Date(Date.UTC(y, m - 1, d, source.getUTCHours(), source.getUTCMinutes())).toISOString()
+            }
+            const planned: Array<{
+              dayId: number
+              kind: string
+              title: string
+              place: string
+              lat: number
+              lng: number
+              startAt?: string
+              endAt?: string
+            }> = []
             if (groups.length > 0) {
               for (const group of groups) {
                 const day = days[Math.min(group.dayIndex, days.length - 1)]
                 for (const item of group.items) {
                   if (!keptKeys.has(item.lat.toFixed(4) + ',' + item.lng.toFixed(4))) continue
-                  planned.push({ dayId: day.id, kind: item.kind, title: item.name, place: item.name, lat: item.lat, lng: item.lng })
+                  planned.push({
+                    dayId: day.id,
+                    kind: item.kind,
+                    title: item.name,
+                    place: item.name,
+                    lat: item.lat,
+                    lng: item.lng,
+                    startAt: atTargetDay(group.dayIndex, item.startAt),
+                    endAt: atTargetDay(group.dayIndex, item.endAt),
+                  })
                 }
               }
             } else {
@@ -477,15 +520,45 @@ export function SpacePlanComposer({
                             {' · ' + plan.days + ' 天 · ' + plan.itemCount + ' 处地点'}
                           </p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => importRecommended(plan)}
-                          data-testid={'plan-recommend-import-' + plan.travelId}
-                          className="inline-flex h-8 shrink-0 items-center rounded-full bg-[var(--m-accent-strong)] px-3 text-[13px] font-semibold text-[var(--m-on-accent)] active:scale-95"
-                        >
-                          {importedGroups && importedGroups.length > 0 ? '已导入' : '一键导入'}
-                        </button>
+                        <span className="flex flex-none items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setPreviewKey((prev) => (prev === plan.source + '-' + plan.sourceId ? null : plan.source + '-' + plan.sourceId))}
+                            aria-expanded={previewKey === plan.source + '-' + plan.sourceId}
+                            className="inline-flex h-8 items-center rounded-full border border-[var(--m-line)] px-2.5 text-[13px] font-medium text-[var(--m-text)] active:scale-95"
+                          >
+                            {previewKey === plan.source + '-' + plan.sourceId ? '收起' : '看安排'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => importRecommended(plan)}
+                            data-testid={'plan-recommend-import-' + plan.sourceId}
+                            className="inline-flex h-8 items-center rounded-full bg-[var(--m-accent-strong)] px-3 text-[13px] font-semibold text-[var(--m-on-accent)] active:scale-95"
+                          >
+                            {importedGroups && importedGroups.length > 0 ? '已导入' : '一键导入'}
+                          </button>
+                        </span>
                       </div>
+                      {previewKey === plan.source + '-' + plan.sourceId && (
+                        <div className="mt-2 space-y-2 border-t border-[var(--m-line)] pt-2" data-testid="plan-recommend-preview">
+                          {previewDays(plan).map((day) => (
+                            <div key={day.dayIndex}>
+                              <p className="text-[11px] font-semibold text-[var(--m-muted)]">第 {day.dayIndex + 1} 天</p>
+                              <ul className="mt-1 space-y-0.5">
+                                {day.items.map((item, index) => (
+                                  <li key={item.title + index} className="flex gap-1.5 text-[13px] leading-[18px] text-[var(--m-text)]">
+                                    {item.time && <span className="w-9 flex-none tabular-nums text-[var(--m-muted)]">{item.time}</span>}
+                                    <span className="min-w-0 flex-1">
+                                      <span className="font-medium">{item.title}</span>
+                                      {item.place && <span className="text-[var(--m-muted)]"> · {item.place}</span>}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </li>
                   ))}
                 </ul>

@@ -10,6 +10,14 @@
  *  · 坐标缺失的行程项保留为文本（导入时按城市中心兜底），不伪造位置。
  */
 
+/** Date/ISO → ISO 字符串（墙上时间语义，不做时区换算）；非法值返回 undefined */
+function toIso(value: Date | string | null | undefined): string | undefined {
+  if (!value) return undefined
+  const date = value instanceof Date ? value : new Date(value)
+  if (Number.isNaN(date.getTime())) return undefined
+  return date.toISOString()
+}
+
 export interface RecommendedPlanItem {
   /** 第几天（0 基） */
   dayIndex: number
@@ -18,6 +26,9 @@ export interface RecommendedPlanItem {
   place?: string
   lat?: number
   lng?: number
+  /** 原计划的开始时间（ISO；墙上时间语义，导入时只取 HH:mm 落到目标天的同一时刻） */
+  startAt?: string
+  endAt?: string
 }
 
 export interface RecommendedPlan {
@@ -42,15 +53,17 @@ export interface RecommendRow {
   slug: string
   title: string
   location: string | null
+  owner?: { username?: string | null; nickname?: string | null } | null
   startDate?: Date | string | null
   endDate?: Date | string | null
-  owner?: { username?: string | null; nickname?: string | null } | null
   days: Array<{
     sortOrder: number
     title?: string | null
     itineraryItems: Array<{
       title: string
       type?: string | null
+      startTime?: Date | string | null
+      endTime?: Date | string | null
       location?: { name?: string | null; latitude?: number | null; longitude?: number | null } | null
     }>
   }>
@@ -80,6 +93,8 @@ export function mapRecommendRows(
         const lng = Number(item?.location?.longitude)
         const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
         const place = (item?.location?.name || '').trim() || undefined
+        const startAt = toIso(item?.startTime)
+        const endAt = toIso(item?.endTime)
         items.push({
           dayIndex,
           title,
@@ -90,6 +105,8 @@ export function mapRecommendRows(
             : options.fallbackCenter
               ? { lat: options.fallbackCenter.lat, lng: options.fallbackCenter.lng }
               : {}),
+          ...(startAt ? { startAt } : {}),
+          ...(endAt ? { endAt } : {}),
         })
         if (items.length >= MAX_ITEMS_PER_PLAN) break
       }
@@ -158,6 +175,8 @@ export interface RecommendPlanRow {
       place?: string | null
       lat?: number | null
       lng?: number | null
+      startAt?: Date | string | null
+      endAt?: Date | string | null
     }>
   }>
 }
@@ -182,12 +201,16 @@ export function mapPlanRecommendRows(
         const lat = Number(item?.lat)
         const lng = Number(item?.lng)
         const hasCoords = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+        const startAt = toIso(item?.startAt)
+        const endAt = toIso(item?.endAt)
         items.push({
           dayIndex,
           title,
           type: planItemKindOf(item?.kind),
           ...((item?.place || '').trim() ? { place: String(item.place).trim() } : {}),
           ...(hasCoords ? { lat, lng } : {}),
+          ...(startAt ? { startAt } : {}),
+          ...(endAt ? { endAt } : {}),
         })
         if (items.length >= MAX_ITEMS_PER_PLAN) break
       }
@@ -222,8 +245,18 @@ export function mapPlanRecommendRows(
  * 只按**明确的占位关键词**过滤，真实地点名（哪怕带括号，如「大理古城（南门）」）保留。
  */
 export function isPlaceholderPlanItem(item: { title?: string | null; place?: string | null }): boolean {
-  const text = String(item.title || '') + ' ' + String(item.place || '')
-  return /待定|酒店位置|酒店附近|具体待|本地菜|出发地|返程/.test(text)
+  const title = String(item.title || '')
+  const place = String(item.place || '')
+  // 明确占位词：只说"还没定"的，不是真实地点
+  if (/待定|具体待|酒店位置|酒店附近/.test(title + ' ' + place)) return true
+  /**
+   * 引擎骨架的典型形态：地点写成「城市 · 区域（酒店 / 本地菜 / 出发地 / 返程 …）」，
+   * 括号里是**类别**而不是具体店名。真实地点一般不会这么写（如「人民路」「洱海生态廊道」）。
+   * 只按这些特征判断，避免把用户自己写的「古城早餐」「入住民宿」误过滤掉。
+   */
+  if (/（(酒店|本地菜|出发地|返程|具体)/.test(title + ' ' + place)) return true
+  if (/(酒店|本地菜|出发地|返程)$/.test(place) && place.includes('·')) return true
+  return false
 }
 
 /** 行程项类型 → 计划块类型（只映射确定语义，其余按 SPOT） */
@@ -240,9 +273,9 @@ export function planItemKindOf(type: string | null | undefined): 'TRANSPORT' | '
 /** 把推荐行程按天分组（导入时保留原计划的逐日结构） */
 export function groupImportByDay(plan: Pick<RecommendedPlan, 'items'>): Array<{
   dayIndex: number
-  items: Array<{ name: string; lat: number; lng: number; kind: string }>
+  items: Array<{ name: string; lat: number; lng: number; kind: string; startAt?: string; endAt?: string }>
 }> {
-  const groups = new Map<number, Array<{ name: string; lat: number; lng: number; kind: string }>>()
+  const groups = new Map<number, Array<{ name: string; lat: number; lng: number; kind: string; startAt?: string; endAt?: string }>>()
   const seen = new Set<string>()
   for (const item of plan.items) {
     const name = (item.place || item.title || '').trim()
@@ -251,7 +284,43 @@ export function groupImportByDay(plan: Pick<RecommendedPlan, 'items'>): Array<{
     if (seen.has(key)) continue
     seen.add(key)
     const list = groups.get(item.dayIndex) ?? []
-    list.push({ name, lat: item.lat, lng: item.lng, kind: planItemKindOf(item.type) })
+    list.push({
+      name,
+      lat: item.lat,
+      lng: item.lng,
+      kind: planItemKindOf(item.type),
+      ...(item.startAt ? { startAt: item.startAt } : {}),
+      ...(item.endAt ? { endAt: item.endAt } : {}),
+    })
+    groups.set(item.dayIndex, list)
+  }
+  return Array.from(groups.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([dayIndex, items]) => ({ dayIndex, items }))
+}
+/** 展示用时间：墙上时间按 UTC 取 HH:mm（与计划块写入约定一致）；无效返回空串 */
+export function formatPlanItemTime(iso?: string | null): string {
+  if (!iso) return ''
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return ''
+  return String(date.getUTCHours()).padStart(2, '0') + ':' + String(date.getUTCMinutes()).padStart(2, '0')
+}
+
+/** 推荐卡片展开的逐日安排（含无坐标项，按天分组） */
+export function previewDays(plan: Pick<RecommendedPlan, 'items'>): Array<{
+  dayIndex: number
+  items: Array<{ time: string; title: string; place?: string }>
+}> {
+  const groups = new Map<number, Array<{ time: string; title: string; place?: string }>>()
+  for (const item of plan.items) {
+    // 预览同样不展示引擎占位块（否则用户会看到「退房（行李可寄存前台）」这类噪音）
+    if (isPlaceholderPlanItem(item)) continue
+    const list = groups.get(item.dayIndex) ?? []
+    list.push({
+      time: formatPlanItemTime(item.startAt),
+      title: item.title,
+      ...(item.place && item.place !== item.title ? { place: item.place } : {}),
+    })
     groups.set(item.dayIndex, list)
   }
   return Array.from(groups.entries())

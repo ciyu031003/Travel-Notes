@@ -40,7 +40,13 @@ export async function recommendPublicPlans(params: {
           itineraryItems: {
             orderBy: { sortOrder: 'asc' },
             take: 15,
-            select: { title: true, type: true, location: { select: { name: true, latitude: true, longitude: true } } },
+            select: {
+              title: true,
+              type: true,
+              startTime: true,
+              endTime: true,
+              location: { select: { name: true, latitude: true, longitude: true } },
+            },
           },
         },
       },
@@ -64,7 +70,11 @@ export async function recommendPublicPlans(params: {
         select: {
           sortOrder: true,
           title: true,
-          items: { orderBy: { sortOrder: 'asc' }, take: 15, select: { title: true, kind: true, place: true, lat: true, lng: true } },
+          items: {
+            orderBy: { sortOrder: 'asc' },
+            take: 15,
+            select: { title: true, kind: true, place: true, lat: true, lng: true, startAt: true, endAt: true },
+          },
         },
       },
     },
