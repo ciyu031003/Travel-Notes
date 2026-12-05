@@ -33,7 +33,23 @@ async function stubFlags(page: Page, enabled: boolean) {
   )
 }
 
+const ROUTE_STUB = {
+  legs: [
+    { km: 128.4, minutes: 118, path: [{ lat: 39.9, lng: 116.4 }, { lat: 39.93, lng: 116.45 }, { lat: 39.95, lng: 116.5 }] },
+    { km: 42.1, minutes: 47, path: [{ lat: 39.95, lng: 116.5 }, { lat: 39.98, lng: 116.55 }, { lat: 40.0, lng: 116.6 }] },
+  ],
+  degraded: false,
+  provider: 'amap',
+}
+
 test.describe('计划路线地图', () => {
+  // 路径规划一律 stub：e2e 不触网、不消耗高德配额，且结果可断言
+  test.beforeEach(async ({ page }) => {
+    await page.route('**/api/map/route', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(ROUTE_STUB) }),
+    )
+  })
+
   test('有坐标的块显示编号点位与路线，可折叠', async ({ page }) => {
     await stubFlags(page, true)
     await page.route('**/webapi.amap.com/**', (route) =>
@@ -51,9 +67,15 @@ test.describe('计划路线地图', () => {
     // （两个面板都会挂地图：3+3 个 marker、2 条路线）
     await expect.poll(() => page.evaluate(() => (window as unknown as { __amapMarkerCount?: number }).__amapMarkerCount || 0)).toBeGreaterThanOrEqual(3)
     await expect.poll(() => page.evaluate(() => (window as unknown as { __amapPolylineCount?: number }).__amapPolylineCount || 0)).toBeGreaterThanOrEqual(1)
-    // 相邻点距离/耗时（预估）：3 个点 → 2 段
+    // 相邻点距离/耗时：3 个点 → 2 段
     await expect(first.locator('.plan-route-leg')).toHaveCount(2)
     await expect(first.locator('.plan-route-leg').first()).toContainText('公里 ·')
+
+    // 真实驾车路线（stub /api/map/route）：距离/耗时换成真实值，且拿到真实线路点
+    const legsBox = first.getByTestId('plan-route-legs')
+    await expect(legsBox).toHaveAttribute('data-real-route', '1', { timeout: 20_000 })
+    await expect(first.locator('.plan-route-leg').first()).toContainText('128 公里')
+    await expect(first.locator('.plan-route-leg').first()).toContainText('1 小时 58 分钟')
 
     // 折叠后地图消失、再展开回来
     await first.locator('.plan-route-toggle').click()

@@ -21,6 +21,7 @@ import TripOfflineMap from './TripOfflineMap'
  */
 export default function TripRouteMap({
   places,
+  routePath,
   heightClass = 'h-[180px]',
   className = '',
   zoom = 11,
@@ -31,6 +32,8 @@ export default function TripRouteMap({
   counts = [],
 }: {
   places: PlaceRef[]
+  /** 真实驾车路线点（来自 /api/map/route）；为空则用点位直线连接 */
+  routePath?: Array<{ lat: number; lng: number }>
   heightClass?: string
   className?: string
   zoom?: number
@@ -52,10 +55,11 @@ export default function TripRouteMap({
     [places],
   )
 
-  const polyline = useMemo(
-    () => places.map((place) => ({ lat: place.lat, lng: place.lng })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng)),
-    [places],
-  )
+  const polyline = useMemo(() => {
+    const real = (routePath ?? []).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
+    if (real.length >= 2) return real
+    return places.map((place) => ({ lat: place.lat, lng: place.lng })).filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng))
+  }, [places, routePath])
 
   const center = places[0] ?? null
   const showLive = capabilities.enabled && online && Boolean(center)

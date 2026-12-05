@@ -291,3 +291,113 @@ export async function reverseGeocode(point: { lat: number; lng: number }): Promi
     clearTimeout(timer)
   }
 }
+/* ------------------------------------------------------------------ */
+/* 路径规划（驾车）：把「直线 + 估算」换成真实路线与真实耗时              */
+/* ------------------------------------------------------------------ */
+
+export interface DrivingRoute {
+  /** 距离（公里，一位小数） */
+  km: number
+  /** 耗时（分钟，向上取整） */
+  minutes: number
+  /** 路线点（GCJ-02），已抽稀，供前端画线 */
+  path: Array<{ lat: number; lng: number }>
+}
+
+/** 高德 polyline 是 "lng,lat;lng,lat;..."；解析失败返回 null（丢弃该段） */
+function parsePolyline(polyline: unknown): Array<{ lat: number; lng: number }> {
+  if (typeof polyline !== 'string' || !polyline) return []
+  const points: Array<{ lat: number; lng: number }> = []
+  for (const pair of polyline.split(';')) {
+    const [lngRaw, latRaw] = pair.split(',')
+    const lng = Number(lngRaw)
+    const lat = Number(latRaw)
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue
+    if (Math.abs(lat) > 90 || Math.abs(lng) > 180) continue
+    points.push({ lat, lng })
+  }
+  return points
+}
+
+/** 等间隔抽稀到 maxPoints 个点（保留首尾，控制前端 payload 与绘制开销） */
+export function thinPath(
+  path: Array<{ lat: number; lng: number }>,
+  maxPoints = 200,
+): Array<{ lat: number; lng: number }> {
+  if (path.length <= maxPoints) return path
+  const out: Array<{ lat: number; lng: number }> = []
+  const step = (path.length - 1) / (maxPoints - 1)
+  for (let i = 0; i < maxPoints; i += 1) {
+    out.push(path[Math.round(i * step)])
+  }
+  return out
+}
+
+/**
+ * 解析高德驾车路径规划响应（纯函数，便于单测）：
+ * · distance 单位米、duration 单位秒；
+ * · 路径点来自 steps[].polyline（个别版本直接在 path 上给 polyline，一并兼容）；
+ * · 任何关键字段缺失都返回 null，让调用方回退到估算（绝不展示半截数据）。
+ */
+export function parseDrivingRoute(raw: unknown, maxPoints = 200): DrivingRoute | null {
+  const paths = (raw as { route?: { paths?: unknown } } | null)?.route?.paths
+  if (!Array.isArray(paths) || paths.length === 0) return null
+  const first = paths[0] as {
+    distance?: unknown
+    duration?: unknown
+    steps?: Array<{ polyline?: unknown }>
+    polyline?: unknown
+  } | null
+  if (!first) return null
+  const meters = Number(first.distance)
+  const seconds = Number(first.duration)
+  if (!Number.isFinite(meters) || meters <= 0 || !Number.isFinite(seconds) || seconds <= 0) return null
+
+  const points: Array<{ lat: number; lng: number }> = []
+  if (Array.isArray(first.steps)) {
+    for (const step of first.steps) points.push(...parsePolyline(step?.polyline))
+  }
+  if (points.length === 0) points.push(...parsePolyline(first.polyline))
+  if (points.length < 2) return null
+
+  return {
+    km: Math.round((meters / 1000) * 10) / 10,
+    minutes: Math.max(1, Math.ceil(seconds / 60)),
+    path: thinPath(points, maxPoints),
+  }
+}
+
+/** 驾车路径规划（服务端代理；失败抛 AmapWebError，调用方降级） */
+export async function fetchDrivingRoute(
+  origin: { lat: number; lng: number },
+  destination: { lat: number; lng: number },
+): Promise<DrivingRoute> {
+  const key = readAmapWebKey()
+  if (!key || process.env.AMAP_MAP_ENABLED === '0') throw new AmapWebError('DISABLED', '路径规划未启用', 503)
+
+  const url = new URL('https://restapi.amap.com/v3/direction/driving')
+  url.searchParams.set('key', key)
+  url.searchParams.set('origin', origin.lng + ',' + origin.lat)
+  url.searchParams.set('destination', destination.lng + ',' + destination.lat)
+  url.searchParams.set('extensions', 'all')
+  url.searchParams.set('strategy', '0')
+
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS)
+  try {
+    const res = await fetch(url.toString(), { signal: controller.signal, cache: 'no-store' })
+    if (!res.ok) throw new AmapWebError('UPSTREAM_HTTP', '高德服务返回 ' + res.status)
+    const json = (await res.json()) as { status?: string; info?: string; infocode?: string }
+    if (json.status !== '1') {
+      throw new AmapWebError('UPSTREAM_STATUS', json.info || '路径规划失败', 502)
+    }
+    const route = parseDrivingRoute(json as unknown)
+    if (!route) throw new AmapWebError('UPSTREAM_STATUS', '路径规划结果为空', 502)
+    return route
+  } catch (error) {
+    if (error instanceof AmapWebError) throw error
+    throw new AmapWebError('NETWORK', '路径规划请求失败', 502)
+  } finally {
+    clearTimeout(timer)
+  }
+}

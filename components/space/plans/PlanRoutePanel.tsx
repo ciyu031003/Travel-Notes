@@ -1,6 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
+import { useDrivingRoute } from '@/lib/map/use-driving-route'
 import { MapPin, Plus, Sparkles } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
 import { planRouteOf } from '@/lib/map/plan-route'
@@ -28,8 +29,26 @@ export default function PlanRoutePanel({
 }) {
   const [collapsed, setCollapsed] = useState(false)
   const { places, unresolved } = useMemo(() => planRouteOf(items), [items])
-  /** 相邻停留点之间的距离/耗时（预估，离线可算；不写库） */
-  const legs = useMemo(() => routeLegs(places), [places])
+  /**
+   * 相邻停留点：先用 Haversine 估算（离线可算、立刻有数），
+   * 再异步换乘真实驾车路线（距离/耗时/线路点）；取不到就保留估算 —— 地图与数字永不空白。
+   */
+  const estimateLegs = useMemo(() => routeLegs(places), [places])
+  const driving = useDrivingRoute(places, places.length >= 2)
+  const legs = useMemo(
+    () =>
+      estimateLegs.map((leg, index) => {
+        const real = driving.legs?.[index]
+        return real ? { ...leg, km: real.km, minutes: real.minutes } : leg
+      }),
+    [estimateLegs, driving.legs],
+  )
+  /** 真实路线点（全部段都有才画，避免一半真实一半直线的视觉错乱） */
+  const routePath = useMemo(() => {
+    const list = driving.legs
+    if (!list || list.length === 0 || list.some((leg) => !leg || leg.path.length < 2)) return undefined
+    return list.flatMap((leg) => (leg ? leg.path : []))
+  }, [driving.legs])
   /** 已完成的块（done）对应到路线点位下标：地图上插旗 + 庆祝，表示「这里已经去过了」 */
   const visitedIndexes = useMemo(
     () =>
@@ -74,6 +93,7 @@ export default function PlanRoutePanel({
           {places.length > 0 ? (
             <TripRouteMap
               places={places}
+              routePath={routePath}
               heightClass="h-[176px]"
               ariaLabel="当天路线地图"
               visited={visitedIndexes}
@@ -86,7 +106,12 @@ export default function PlanRoutePanel({
             </div>
           )}
                     {legs.length > 0 && (
-            <div className="plan-route-legs" aria-label="相邻地点之间的距离与预估耗时">
+            <div
+              className="plan-route-legs"
+              aria-label={routePath ? '相邻地点之间的真实距离与耗时' : '相邻地点之间的距离与预估耗时'}
+              data-testid="plan-route-legs"
+              data-real-route={routePath ? '1' : '0'}
+            >
               {legs.map((leg) => (
                 <span key={leg.fromIndex + '-' + leg.toIndex} className="plan-route-leg">
                   <span className="plan-route-leg-index">{leg.fromIndex + 1}→{leg.toIndex + 1}</span>
