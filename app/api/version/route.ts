@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.39：启用高德 JS 安全密钥——选城后地图按真实行政区边界自动缩放到城市范围（DistrictSearch），失败仍回退景点包围盒。',
+    changelog: process.env.APP_CHANGELOG || '1.30.40：计划路线接入高德真实驾车路线——真实距离/耗时，地图按实际道路绘制（失败逐段回退估算）。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
