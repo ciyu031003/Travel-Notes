@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.40：计划路线接入高德真实驾车路线——真实距离/耗时，地图按实际道路绘制（失败逐段回退估算）。',
+    changelog: process.env.APP_CHANGELOG || '1.30.41：地图选点全屏化（新建旅行/空间计划/编辑旅行），地图铺满整屏可拖动缩放；回填真实地址/景点名（不再显示「地图选点」）；发起计划时推荐旅行圈同城公开行程，可一键导入后再修改。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
