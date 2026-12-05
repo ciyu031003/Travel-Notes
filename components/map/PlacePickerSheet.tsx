@@ -12,6 +12,8 @@ import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
 import { useCityHighlights } from '@/lib/map/use-city-highlights'
 import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
 import { clusterAttractions, zoomForBounds } from '@/lib/map/city-highlights'
+import { useCityDistrictBounds } from '@/lib/map/use-city-district-bounds'
+import { boundsCenter } from '@/lib/map/city-district'
 import AmapView from './AmapView'
 import TripOfflineMap from './TripOfflineMap'
 import type { MapMarker, PlaceRef } from '@/lib/map/types'
@@ -302,6 +304,8 @@ export default function PlacePickerSheet({
   }, [focus, query])
 
   const { data: cityData, loading: cityLoading } = useCityHighlights(cityName, open)
+  /** 真实城市边界（DistrictSearch）：把「城市范围」换成行政区 bbox，而不是景点近似 */
+  const districtBounds = useCityDistrictBounds(cityName, open && Boolean(cityName))
 
   /** 城市景点 → 3D 图标标记（5A 金色徽章 / 游乐园过山车 / 其他景点小圆点） */
   const attractionMarkers = useMemo<MapMarker[]>(() => {
@@ -331,16 +335,25 @@ export default function PlacePickerSheet({
     return pickedPlace ? own : [...attractionMarkers, ...own]
   }, [pickedPlace, focus, attractionMarkers])
 
-  /** 地图视野：选点 > 城市中心（接口返回）> 本地城市兜底 > 全国 */
+  /** 地图视野：选点 > 城市边界中心 > 城市中心（接口返回）> 本地城市兜底 > 全国 */
   const mapCenter = useMemo(() => {
     if (pickedPoint) return { lat: pickedPoint.lat, lng: pickedPoint.lng }
+    if (districtBounds) return boundsCenter(districtBounds)
     if (cityData?.center) return cityData.center
     if (focus) return { lat: focus.lat, lng: focus.lng }
     return CHINA_CENTER
-  }, [pickedPoint, cityData, focus])
+  }, [pickedPoint, districtBounds, cityData, focus])
 
-  // 选中城市后按景点包围盒缩放到「城市范围」；手动点选后放大到街道级
-  const mapZoom = pickedPoint ? 15 : cityData ? zoomForBounds(cityData.bounds) : focus ? 11 : 4
+  // 城市范围：真实行政区边界 > 景点包围盒 > 固定档位；手动点选后放大到街道级
+  const mapZoom = pickedPoint
+    ? 15
+    : districtBounds
+      ? zoomForBounds(districtBounds)
+      : cityData
+        ? zoomForBounds(cityData.bounds)
+        : focus
+          ? 11
+          : 4
 
   const cityCounts = cityData?.counts ?? { fiveA: 0, themePark: 0, scenic: 0 }
 

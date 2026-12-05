@@ -6,8 +6,10 @@ import TripOfflineMap from './TripOfflineMap'
 import { useMapCapabilities } from '@/lib/map/use-map-capabilities'
 import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
 import { useCityHighlights } from '@/lib/map/use-city-highlights'
+import { useCityDistrictBounds } from '@/lib/map/use-city-district-bounds'
+import { boundsCenter } from '@/lib/map/city-district'
 import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
-import { clusterAttractions, type Attraction, type CityHighlights } from '@/lib/map/city-highlights'
+import { clusterAttractions, zoomForBounds, type Attraction, type CityHighlights } from '@/lib/map/city-highlights'
 import { AMAP_OFFICIAL_ICON } from '@/lib/map/route-style'
 import type { MapMarker, PlaceRef } from '@/lib/map/types'
 
@@ -89,14 +91,19 @@ export default function CityHighlightsMap({
   }, [data])
 
   const live = capabilities.enabled && Boolean(center)
+  /** 真实行政区边界（DistrictSearch）：拿到就用它适配范围，拿不到退回景点包围盒/固定档位 */
+  const districtBounds = useCityDistrictBounds(city, live)
+  const mapBounds = districtBounds ?? data?.bounds ?? null
+  const mapCenter = districtBounds ? boundsCenter(districtBounds) : center ? { lat: center.lat, lng: center.lng } : null
+  const mapZoom = mapBounds ? zoomForBounds(mapBounds) : 11
 
   return (
     <div className={className}>
       <div className={'relative overflow-hidden rounded-[14px] border border-[var(--m-line)] ' + heightClass} data-testid="city-highlights-map">
         {live && center ? (
           <AmapView
-            center={{ lat: center.lat, lng: center.lng }}
-            zoom={11}
+            center={mapCenter ?? { lat: center.lat, lng: center.lng }}
+            zoom={mapZoom}
             markers={markers}
             dark={dark}
             liteMode={liteMode}
