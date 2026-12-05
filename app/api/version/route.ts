@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.41：地图选点全屏化（新建旅行/空间计划/编辑旅行），地图铺满整屏可拖动缩放；回填真实地址/景点名（不再显示「地图选点」）；发起计划时推荐旅行圈同城公开行程，可一键导入后再修改。',
+    changelog: process.env.APP_CHANGELOG || '1.30.42：计划可见性（仅自己/空间成员/公开），公开计划进入同城推荐库；一键导入保留原计划逐日结构；过滤规划引擎占位块。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
