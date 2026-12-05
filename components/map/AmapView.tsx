@@ -35,6 +35,7 @@ export default function AmapView({
   polyline = [],
   poiLayer = false,
   ariaLabel = '旅行地图',
+  autoFit = true,
 }: {
   center: { lat: number; lng: number }
   zoom?: number
@@ -58,6 +59,12 @@ export default function AmapView({
    */
   poiLayer?: boolean
   ariaLabel?: string
+  /**
+   * 折线变化时是否自动 setFitView。
+   * 路线地图改用「稳健视野（center+zoom）」后传 false —— 否则只要坐标里混进离群点，
+   * 视野就被拉到全国（真实反馈：大理 10 个景点却显示全国地图）。
+   */
+  autoFit?: boolean
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<AmapMapLike | null>(null)
@@ -277,7 +284,7 @@ export default function AmapView({
         // 只在「点位集合」变化时调用一次：markers/polyline 数组每次渲染都是新引用，
         // 不加这层签名判断的话，父组件任何一次重渲染都会把用户手动平移的地图拉回初始视野。
         const signature = polyline.map((point) => point.lat.toFixed(5) + ',' + point.lng.toFixed(5)).join('|')
-        if (signature !== fitSignatureRef.current) {
+        if (autoFit && signature !== fitSignatureRef.current) {
           fitSignatureRef.current = signature
           try {
             map.setFitView?.()
@@ -289,7 +296,7 @@ export default function AmapView({
     } catch {
       // 折线失败不影响点位
     }
-  }, [ready, markers, numbered, polyline])
+  }, [ready, markers, numbered, polyline, autoFit])
 
   return (
     <div
