@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.36：景点信息卡新增「设为目的地」——在目的地预览地图上直接点景点即可回填（旅行写精确坐标）；同时对存量旅行执行城市级坐标回填，地图卡统一走坐标路径。',
+    changelog: process.env.APP_CHANGELOG || '1.30.37：目的地精确坐标进入离线链路——本地 SQLite 自愈补列、离线新建把坐标写入本机与同步队列（联网补传不丢精度）、离线详情地图卡也能落到精确位置。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
