@@ -181,6 +181,11 @@ test.describe('地点选择抽屉', () => {
     const dialog = page.getByRole('dialog')
     const map = page.getByTestId('picker-map')
     await expect(map).toBeVisible()
+    // 全屏改版：地图要占满屏幕（此前是抽屉里的 168px 小图，根本没法拖）
+    const mapBox = await map.boundingBox()
+    const viewport = page.viewportSize()
+    expect(mapBox, '地图应有尺寸').not.toBeNull()
+    expect(mapBox!.height, '地图应接近整屏高度').toBeGreaterThan((viewport?.height ?? 800) * 0.6)
     await expect(map.locator('[data-amap-ready="1"]')).toBeVisible()
     // 模拟点击地图（真实环境由 AMap 的 click 事件触发）
     await page.evaluate(() => (window as unknown as { __amapClick?: (lat: number, lng: number) => void }).__amapClick?.(25.71, 100.16))
@@ -189,6 +194,28 @@ test.describe('地点选择抽屉', () => {
     await dialog.getByRole('button', { name: '用这个位置' }).click()
     await expect(page.getByTestId('picked-place')).toContainText('"source": "manual"')
     await expect(page.getByTestId('picked-place')).toContainText('25.71')
+    // 回填的是真实地址，而不是笼统的「地图选点」
+    await expect(page.getByTestId('picked-place')).toContainText('云南省大理市苍山路')
+    await expect(page.getByTestId('picked-place')).not.toContainText('地图选点')
+  })
+
+  test('反地理不可用时：已选位置回填城市名（而不是「地图选点」）', async ({ page }) => {
+    await stubFlags(page, true)
+    await stubAmap(page)
+    await page.route('**/api/map/regeo**', (route) =>
+      route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ result: null, degraded: true }) }),
+    )
+    await page.goto('/dev/ui/place-picker')
+    await page.getByRole('button', { name: '打开地点选择' }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('textbox').fill('大理')
+    await expect(dialog.getByTestId('picker-city-highlights')).toContainText('5A', { timeout: 20_000 }).catch(() => {})
+    await page.evaluate(() => (window as unknown as { __amapClick?: (lat: number, lng: number) => void }).__amapClick?.(25.7, 100.16))
+    await expect(dialog.getByText('已选位置')).toBeVisible()
+    await dialog.getByRole('button', { name: '用这个位置' }).click()
+    const picked = page.getByTestId('picked-place')
+    await expect(picked).not.toContainText('地图选点')
+    await expect(picked).toContainText('附近')
   })
 
   test('无 Key / 远端关闭时抽屉里也要有地图（离线示意图）', async ({ page }) => {

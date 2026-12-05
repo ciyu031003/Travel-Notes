@@ -1,9 +1,9 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MapPin, Search, Sparkles } from '@/lib/mobile/icon-system'
+import { MapPin, Search, Sparkles, X } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
-import { BottomSheet } from '@/components/mobile/BottomSheet'
+import { useModalLayer } from '@/hooks/use-modal-layer'
 import { getAllCities } from '@/data/cities'
 import { apiUrl } from '@/lib/api-base'
 import { consumeSession, createSessionBudget, shouldDegrade, readMonthlyUsage, recordMonthlyUsage, DEFAULT_MONTHLY_LIMITS } from '@/lib/map/quota-guard'
@@ -24,8 +24,6 @@ const MIN_QUERY = 2
 const DEBOUNCE_MS = 400
 /** 本地城市表最多展示条数 */
 const LOCAL_LIMIT = 8
-/** 抽屉内地图高度（与地图卡同一起伏节奏） */
-const PICKER_MAP_HEIGHT_CLASS = 'h-[168px]'
 /** 无焦点时的全国视野中心（GCJ-02） */
 const CHINA_CENTER = { lat: 34.5, lng: 104.5 }
 
@@ -95,6 +93,9 @@ export default function PlacePickerSheet({
   cityHint?: string
   title?: string
 }) {
+  const panelRef = useRef<HTMLDivElement>(null)
+  /** 全屏弹层基座：焦点圈定/恢复、背景 inert、滚动锁、ESC/返回键关闭 */
+  useModalLayer({ open, onClose, panelRef })
   const { capabilities } = useMapCapabilities()
   // 注意：不要把这个 hook 的返回值再 setState（每次渲染新对象 → effect 死循环）；直接用
   const displayMode = useMapDisplayMode()
@@ -357,9 +358,17 @@ export default function PlacePickerSheet({
 
   const cityCounts = cityData?.counts ?? { fiveA: 0, themePark: 0, scenic: 0 }
 
+  /**
+   * 已选位置的展示名：优先反地理地址/景点名 → 城市名 → 「所选位置」。
+   * 之前一律显示「地图选点」，用户回填到目的地后完全看不出选了哪里。
+   */
+  const pickedDisplayName = pickedPoint
+    ? (pickedPoint.address || '').trim() || (cityName ? cityName + ' 附近' : '所选位置')
+    : ''
+
   const confirmPicked = useCallback(() => {
     if (!pickedPoint) return
-    const name = pickedPoint.address || '地图选点'
+    const name = pickedPoint.address?.trim() || (cityName ? cityName + ' 附近' : '所选位置')
     pick({
       name,
       address: pickedPoint.address,
@@ -386,14 +395,24 @@ export default function PlacePickerSheet({
     [pick],
   )
 
+  // 全屏弹层没有抽屉的"退场动画"，直接用挂载/卸载控制可见性（关闭时不留 DOM，避免遮挡点击）
+  if (!open) return null
+
   return (
-    <BottomSheet open={open} onClose={onClose} title={title} scrim="strong">
-      <div className="space-y-3 pb-[calc(env(safe-area-inset-bottom)+12px)]">
-        {/*
-          地图区（本次修复：此前抽屉只有城市名列表、没有地图，用户反馈「选择城市只有名字」）。
-          有 Key 时是高德实时图（可点选任意位置）；无 Key/离线时用自有离线示意图（仅城市定位）。
-        */}
-        <div className={'relative overflow-hidden rounded-[14px] border border-[var(--m-line)] ' + PICKER_MAP_HEIGHT_CLASS} data-testid="picker-map">
+    <div
+      className="fixed inset-0 z-[140] overflow-hidden bg-[var(--m-bg)]"
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      ref={panelRef}
+      tabIndex={-1}
+    >
+      {/*
+        全屏地图（2026-12 改版）：此前选点是小抽屉里的 168px 小图，找地点非常难。
+        现在地图铺满整屏，搜索/城市切换浮在顶部，结果与已选位置浮在底部面板。
+        有 Key 时是高德实时图（可拖动、缩放、点选任意位置）；无 Key/离线时用离线示意图。
+      */}
+      <div className="absolute inset-0" data-testid="picker-map">
           {capabilities.enabled ? (
             <AmapView
               center={mapCenter}
@@ -415,9 +434,49 @@ export default function PlacePickerSheet({
           ) : (
             <TripOfflineMap places={pickedPlace ? [pickedPlace] : focus ? [focus] : []} focus={Boolean(focus || pickedPlace)} />
           )}
-          <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-[var(--m-surface-solid)]/90 px-2 py-0.5 text-[11px] font-medium text-[var(--m-muted)]">
-            {capabilities.enabled ? (cityName ? cityName + ' · 点击地图选点' : '点击地图选点') : '离线示意图 · 仅城市定位'}
+          <span className="pointer-events-none absolute left-3 top-[calc(env(safe-area-inset-top)+108px)] rounded-full bg-[var(--m-surface-solid)]/92 px-2.5 py-1 text-[11px] font-medium text-[var(--m-muted)] shadow-[var(--m-shadow-sm)]">
+            {capabilities.enabled ? (cityName ? cityName + ' · 拖动地图选点' : '拖动地图选点') : '离线示意图 · 仅城市定位'}
           </span>
+      </div>
+
+      {/* 悬浮头部：关闭 + 搜索（全屏下搜索必须触手可及） */}
+      <header className="absolute inset-x-0 top-0 z-20 px-3 pb-2 pt-[calc(env(safe-area-inset-top)+10px)]">
+        <div className="flex items-center gap-2 rounded-[16px] bg-[var(--m-surface-solid)]/95 p-1.5 shadow-[var(--m-shadow-md)] backdrop-blur">
+          <button type="button" onClick={onClose} aria-label="关闭" className="m-icon-btn shrink-0 text-[var(--m-muted)]">
+            <Icon icon={X} size="sm" />
+          </button>
+          <label className="relative block min-w-0 flex-1">
+            <span className="sr-only">搜索地点</span>
+            <Icon icon={Search} size="sm" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--m-muted)]" />
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="搜索城市、景点或地址"
+              autoFocus
+              className="h-10 w-full rounded-[12px] bg-transparent pl-9 pr-2 text-[15px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-muted)]"
+            />
+          </label>
+        </div>
+        {query.trim().length === 0 && quickCities.length > 0 && (
+          <div data-testid="quick-cities" className="mt-2 -mx-3 flex gap-1.5 overflow-x-auto px-3">
+            {quickCities.map((city) => (
+              <button
+                key={'quick-' + city.id}
+                type="button"
+                onClick={() => setQuery(city.name)}
+                className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--m-line)] bg-[var(--m-surface-solid)]/92 px-3 text-[13px] font-medium text-[var(--m-text)] shadow-[var(--m-shadow-sm)]"
+              >
+                {city.name}
+              </button>
+            ))}
+          </div>
+        )}
+      </header>
+
+      {/* 底部面板：已选位置 / 城市景点 / 搜索结果（可滚动，不遮挡地图拖动） */}
+      <div className="absolute inset-x-0 bottom-0 z-20 max-h-[52%] overflow-y-auto rounded-t-[20px] bg-[var(--m-surface-solid)]/97 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 shadow-[var(--m-shadow-lg)] backdrop-blur">
+        <div className="mb-2 flex justify-center">
+          <span className="h-1 w-10 rounded-full bg-[var(--m-line)]" aria-hidden="true" />
         </div>
 
         {/* 城市景点图例：5A ×N / 游乐园 ×N / 景点 ×N（选城后自动出现） */}
@@ -448,9 +507,7 @@ export default function PlacePickerSheet({
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold text-[var(--m-text)]">已选位置</p>
               <p className="truncate text-[11px] leading-[16px] text-[var(--m-muted)]">
-                {regeoLoading
-                  ? '正在获取地址…'
-                  : pickedPoint.address || pickedPoint.lat.toFixed(4) + ', ' + pickedPoint.lng.toFixed(4)}
+                {regeoLoading ? '正在获取地址…' : pickedDisplayName}
               </p>
             </div>
             <button
@@ -463,38 +520,7 @@ export default function PlacePickerSheet({
           </div>
         )}
 
-        <label className="relative block">
-          <span className="sr-only">搜索地点</span>
-          <Icon icon={Search} size="sm" className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--m-muted)]" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="输入城市或景点名（至少 2 个字）"
-            autoFocus
-            className="h-11 w-full rounded-[12px] border border-[var(--m-line)] bg-[var(--m-surface-solid)] pl-10 pr-3 text-[16px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-muted)] focus-visible:border-[var(--m-accent)]"
-          />
-        </label>
-
         {notice && <p role="status" className="text-[13px] leading-[18px] text-[var(--m-muted)]">{notice}</p>}
-
-        {query.trim().length === 0 && quickCities.length > 0 && (
-          <section data-testid="quick-cities">
-            <p className="mb-1.5 text-[13px] font-semibold text-[var(--m-muted)]">常用目的地</p>
-            {/* 单行横向滚动：竖排换行会在矮屏/键盘弹出时被裁掉半行（UI 巡检发现） */}
-            <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1">
-              {quickCities.map((city) => (
-                <button
-                  key={'quick-' + city.id}
-                  type="button"
-                  onClick={() => setQuery(city.name)}
-                  className="inline-flex h-8 shrink-0 items-center rounded-full border border-[var(--m-line)] px-3 text-[13px] font-medium text-[var(--m-text)]"
-                >
-                  {city.name}
-                </button>
-              ))}
-            </div>
-          </section>
-        )}
 
         {local.length > 0 && (
           <section>
@@ -573,6 +599,6 @@ export default function PlacePickerSheet({
           </p>
         )}
       </div>
-    </BottomSheet>
+    </div>
   )
 }

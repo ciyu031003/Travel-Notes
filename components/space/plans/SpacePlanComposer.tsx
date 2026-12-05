@@ -14,6 +14,8 @@ import type { PlaceRef } from '@/lib/map/types'
 import { toast } from '@/lib/mobile/toast-store'
 import { apiUrl } from '@/lib/api-base'
 import { cn } from '@/lib/utils'
+import { usePlanRecommend } from '@/lib/plan/use-plan-recommend'
+import { buildImportSpots, importDateRange, type RecommendedPlan } from '@/lib/modules/space/plan-recommend'
 import { SpaceSheetGroup, SpaceSheetGroups } from '../SpaceSheetGroup'
 import {
   PLAN_BUDGET_SPLIT_PARTS,
@@ -77,6 +79,15 @@ export function SpacePlanComposer({
   const [spotPickerOpen, setSpotPickerOpen] = useState(false)
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
+  /** 其他人的同地行程推荐（仅新建、填了目的地时请求） */
+  const recommendDays = (() => {
+    const s = startDate ? new Date(startDate) : null
+    const e = endDate ? new Date(endDate) : null
+    if (!s || !e || Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) return null
+    const diff = Math.round((e.getTime() - s.getTime()) / 86_400_000) + 1
+    return diff > 0 && diff <= 60 ? diff : null
+  })()
+  const recommend = usePlanRecommend(destination, !editing && open, recommendDays)
   const [budget, setBudget] = useState('')
   // A · 补齐「没法填预算 / 没法计划旅程 / 没法填高铁还是火车票」：
   // 出发地 + 交通方式（计划级）+ 四个可选预算分项，和计划详情里的票务字段是同一套口径。
@@ -120,6 +131,40 @@ export function SpacePlanComposer({
     )
     setError('')
   }, [open, plan])
+
+  /** 一键导入推荐行程：填目的地/天数 + 把点位加进「地图标记」，之后用户随意改 */
+  const importRecommended = (plan: RecommendedPlan) => {
+    const importedSpots = buildImportSpots(plan)
+    /** 真正加入地图的点（已存在同坐标的跳过）——toast 必须报实际数量，不能报「推荐里有几个」 */
+    const toAdd = importedSpots.filter(
+      (spot) => !spots.some((item) => item.lat === spot.lat && item.lng === spot.lng),
+    )
+    if (toAdd.length > 0) {
+      setSpots((prev) => [
+        ...prev,
+        ...toAdd.map((spot) => ({
+          name: spot.name,
+          lat: spot.lat,
+          lng: spot.lng,
+          coordSys: 'gcj02' as const,
+          source: 'amap' as const,
+        })),
+      ])
+    }
+    if (!destination.trim() && plan.location) setDestination(plan.location)
+    if (!startDate || !endDate) {
+      const range = importDateRange(plan.days)
+      if (!startDate) setStartDate(range.startDate)
+      if (!endDate) setEndDate(range.endDate)
+    }
+    if (!title.trim()) setTitle((plan.location || plan.title) + ' ' + plan.days + ' 天')
+    const skipped = Math.max(0, plan.itemCount - importedSpots.length)
+    toast.success(
+      '已导入「' + plan.title + '」的 ' + toAdd.length + ' 处地点' +
+        (skipped > 0 ? '（另有 ' + skipped + ' 项只有文字、缺坐标，未加入地图）' : '') +
+        '，可继续修改',
+    )
+  }
 
   const submit = async () => {
     const trimmedTitle = title.trim()
@@ -375,6 +420,48 @@ export function SpacePlanComposer({
                 </div>
               )
             })()}
+
+            {/* 其他人的同地行程（旅行圈公开内容）→ 一键导入再改 */}
+            {!editing && recommend.items.length > 0 && (
+              <section
+                className="mt-3 rounded-[14px] border border-[var(--m-line)] bg-[var(--m-surface-2)] p-2.5"
+                data-testid="plan-recommend"
+              >
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                  <span className="text-[13px] font-semibold text-[var(--m-text)]">其他人这样玩</span>
+                  <span className="text-[11px] text-[var(--m-muted)]">旅行圈公开行程 · 可一键导入</span>
+                </div>
+                <ul className="mt-2 space-y-1.5">
+                  {recommend.items.map((plan) => (
+                    <li key={plan.travelId} className="rounded-[12px] bg-[var(--m-surface-solid)] px-2.5 py-2">
+                      <div className="flex items-center gap-2">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-[13px] font-semibold text-[var(--m-text)]">{plan.title}</p>
+                          <p className="truncate text-[11px] text-[var(--m-muted)]">
+                            {plan.authorName ? plan.authorName + ' · ' : ''}
+                            {plan.days} 天 · {plan.itemCount} 处地点
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => importRecommended(plan)}
+                          data-testid={'plan-recommend-import-' + plan.travelId}
+                          className="inline-flex h-8 shrink-0 items-center rounded-full bg-[var(--m-accent-strong)] px-3 text-[13px] font-semibold text-[var(--m-on-accent)] active:scale-95"
+                        >
+                          一键导入
+                        </button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1.5 text-[11px] leading-[16px] text-[var(--m-faint)]">
+                  导入只会把天数与地点填进来，之后你可以随意删改，不会影响原作者。
+                </p>
+              </section>
+            )}
+            {!editing && recommend.loading && destination.trim().length >= 2 && recommend.items.length === 0 && (
+              <p className="mt-2 text-[11px] text-[var(--m-faint)]">正在找其他人去「{destination.trim()}」的行程…</p>
+            )}
             <PlacePickerSheet
               open={destPickerOpen}
               onClose={() => setDestPickerOpen(false)}

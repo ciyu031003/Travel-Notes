@@ -183,7 +183,7 @@ export default function TravelInfoEditor({
             <button
               type="button"
               onClick={() => setPickerOpen(true)}
-              className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[var(--m-line)] px-3 py-1.5 text-[12px] font-medium text-[var(--m-text)] active:scale-95"
+              className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[var(--m-line)] px-3 py-1.5 text-[13px] font-medium text-[var(--m-text)] active:scale-95"
             >
               <Icon icon={MapPinned} size="sm" tone="accent" />
               地图选点
