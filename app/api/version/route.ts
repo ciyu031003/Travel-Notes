@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.34：地图交互修复——地图上的景点图标可直接点选并回填记录；选城按景点范围自动缩放；抽屉关闭不再空烧景点配额；景点信息卡点空白收起。附真机测试清单。',
+    changelog: process.env.APP_CHANGELOG || '1.30.35：地图选中的景点现在会真正记录——旅行目的地精确坐标（GCJ-02）随创建/编辑落库，详情地图卡不再退化成城市中心；半坐标/非法坐标统一丢弃。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
