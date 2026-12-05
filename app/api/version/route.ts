@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.38：编辑旅行也能地图选点（选景点回填并记录精确坐标）；修复改标题保存后页面弹回旧地址/旧标题（弹层历史顶掉导航）。',
+    changelog: process.env.APP_CHANGELOG || '1.30.39：启用高德 JS 安全密钥——选城后地图按真实行政区边界自动缩放到城市范围（DistrictSearch），失败仍回退景点包围盒。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
