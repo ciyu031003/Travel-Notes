@@ -61,6 +61,8 @@ COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/next.config.js ./next.config.js
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/prisma ./prisma
+# 维护脚本（坐标回填等）依赖 data/ 下的城市表产物；此前漏打导致容器内跑不了回填脚本
+COPY --from=builder /app/data ./data
 COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
 COPY --from=builder /app/scripts ./scripts
 
