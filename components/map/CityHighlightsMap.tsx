@@ -25,6 +25,7 @@ export default function CityHighlightsMap({
   heightClass = 'h-[170px]',
   className = '',
   onMapClick,
+  onSelectPlace,
   ariaLabel = '城市景点地图',
   showLegend = true,
 }: {
@@ -34,6 +35,8 @@ export default function CityHighlightsMap({
   heightClass?: string
   className?: string
   onMapClick?: (point: { lat: number; lng: number }) => void
+  /** 信息卡上的「设为目的地」：把选中景点回填给调用方（旅行/计划的目的地） */
+  onSelectPlace?: (place: PlaceRef) => void
   ariaLabel?: string
   showLegend?: boolean
 }) {
@@ -131,6 +134,18 @@ export default function CityHighlightsMap({
                 {(selected.count ?? 1) > 1 ? ' · 共 ' + selected.count + ' 处' : ''}
               </p>
             </div>
+            {onSelectPlace && (
+              <button
+                type="button"
+                onClick={() => {
+                  onSelectPlace(selected.place)
+                  setSelectedId(null)
+                }}
+                className="inline-flex h-7 flex-none items-center rounded-full bg-[var(--m-accent-strong)] px-2.5 text-[11px] font-semibold text-[var(--m-on-accent)]"
+              >
+                设为目的地
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setSelectedId(null)}

@@ -621,6 +621,7 @@ export default function TravelComposerForm({
                       fallbackPlace={previewPlace}
                       heightClass="h-[150px]"
                       ariaLabel={'旅行目的地：' + previewPlace.name}
+                      onSelectPlace={(place) => patch({ location: place.name, locationLat: place.lat, locationLng: place.lng })}
                     />
                   </div>
                 )

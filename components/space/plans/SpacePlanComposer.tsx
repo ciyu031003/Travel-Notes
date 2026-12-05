@@ -370,6 +370,7 @@ export function SpacePlanComposer({
                     fallbackPlace={previewPlace}
                     heightClass="h-[140px]"
                     ariaLabel={'计划目的地：' + previewPlace.name}
+                    onSelectPlace={(place) => setDestination(place.name)}
                   />
                 </div>
               )
