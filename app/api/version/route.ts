@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.43：推荐导入保留原行程时间（逐日 + 时刻）；推荐卡片新增「看安排」逐日预览；修正占位块误判。',
+    changelog: process.env.APP_CHANGELOG || '1.30.44：多点地图改为稳健城市视野——同城景点自动按区域缩放并串联，异常坐标点自动排除并提示，不再出现全国地图。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
