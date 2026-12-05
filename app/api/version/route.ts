@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.35：地图选中的景点现在会真正记录——旅行目的地精确坐标（GCJ-02）随创建/编辑落库，详情地图卡不再退化成城市中心；半坐标/非法坐标统一丢弃。',
+    changelog: process.env.APP_CHANGELOG || '1.30.36：景点信息卡新增「设为目的地」——在目的地预览地图上直接点景点即可回填（旅行写精确坐标）；同时对存量旅行执行城市级坐标回填，地图卡统一走坐标路径。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,

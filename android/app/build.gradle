@@ -29,8 +29,8 @@ android {
         manifestPlaceholders = [amapApiKey: (project.findProperty('AMAP_ANDROID_KEY') ?: System.getenv('AMAP_ANDROID_KEY') ?: '')]
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 99
-        versionName "1.30.35"
+        versionCode 100
+        versionName "1.30.36"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         /**
          * P2-26：只打真机 ABI。之前 4 个 ABI 全打，libsqlcipher.so 的
