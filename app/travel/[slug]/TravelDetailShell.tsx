@@ -25,6 +25,7 @@ import { readLocalTravelBySlug } from '@/lib/modules/offline/travel-read'
 import { getSyncEngine, startSyncEngine } from '@/lib/modules/offline/bootstrap'
 import { getOfflineInitError } from '@/lib/modules/offline/native/sqlite-db'
 import { goBackOrHome } from '@/lib/navigation'
+import { markOverlayNavigation } from '@/hooks/use-close-on-back'
 import TravelDetailMobile from './TravelDetailMobile'
 import TripMapCard from '@/components/map/TripMapCard'
 import TravelCoverHero from './TravelCoverHero'
@@ -239,6 +240,16 @@ export default function TravelDetailShell({ slugProp }: { slugProp?: string }) {
    */
   const handleSaved = (info: { slug: string; local: boolean }) => {
     if (info.slug && info.slug !== slug) {
+      /**
+       * 改标题 → slug 变化，必须换地址（否则刷新 404）。
+       *
+       * 关键坑：编辑抽屉打开时压入了一条同 URL 历史（useCloseOnBack）；保存后抽屉卸载，
+       * cleanup 会 history.back() 消化这条历史 —— 而 location.replace 的导航是异步的，
+       * 此刻路由还没变，于是 back() 把即将完成的导航**顶回旧路由**。
+       * 用户看到的就是「保存成功，但标题和地址还是旧的、刷新才生效」。
+       * 导航前打标记，cleanup 在 10s 窗口内不做回退（与 router.push 的既有约定一致）。
+       */
+      markOverlayNavigation()
       window.location.replace(travelDetailHref(info.slug))
       return
     }

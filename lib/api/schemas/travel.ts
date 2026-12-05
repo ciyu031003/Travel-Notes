@@ -82,6 +82,9 @@ export const UpdateTravelSpaceSchema = z.object({
 export const UpdateTravelInfoSchema = z.object({
   title: z.string().trim().min(1, '旅行名称不能为空').max(120, '旅行名称过长（最多 120 字）').optional(),
   location: z.string().max(255, '目的地过长').optional(),
+  /** 目的地精确坐标（GCJ-02）；成对提交，传 null 清空 */
+  locationLat: z.number().finite().min(-90).max(90).nullable().optional(),
+  locationLng: z.number().finite().min(-180).max(180).nullable().optional(),
   description: z.string().max(50_000, '描述过长').nullable().optional(),
   startDate: NullableDateStringSchema.optional(),
   endDate: NullableDateStringSchema.optional(),

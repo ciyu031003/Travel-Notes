@@ -5,6 +5,8 @@ import { CalendarDays, ChevronDown, MapPin, Save, X } from 'lucide-react'
 import { Button } from '@/components/mobile/Button'
 import { Icon } from '@/components/mobile/Icon'
 import DateRangePicker from './DateRangePicker'
+import PlacePickerSheet from '@/components/map/PlacePickerSheet'
+import { MapPinned } from 'lucide-react'
 import { toast } from '@/lib/mobile/toast-store'
 import { updateTravelInfo } from '@/lib/modules/offline/travel-edit'
 import { evaluateDateRange, formatCompactRange, formatRangeSubtitle, suggestLocations } from '@/lib/modules/travel/draft'
@@ -42,6 +44,9 @@ export default function TravelInfoEditor({
   initial: {
     title: string
     location?: string | null
+    /** 目的地精确坐标（地图选点写入）；为空表示只有文本 */
+    locationLat?: number | null
+    locationLng?: number | null
     description?: string | null
     startDate?: string | null
     endDate?: string | null
@@ -52,6 +57,13 @@ export default function TravelInfoEditor({
 }) {
   const [title, setTitle] = useState(initial.title || '')
   const [location, setLocation] = useState(initial.location || '')
+  /** 地图选点得到的坐标：文本被手动改动时清空，避免「文本换了、坐标还指旧地方」 */
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(
+    initial.locationLat != null && initial.locationLng != null
+      ? { lat: initial.locationLat, lng: initial.locationLng }
+      : null,
+  )
+  const [pickerOpen, setPickerOpen] = useState(false)
   const [description, setDescription] = useState(initial.description || '')
   const [startDate, setStartDate] = useState(toDateOnly(initial.startDate))
   const [endDate, setEndDate] = useState(toDateOnly(initial.endDate))
@@ -100,6 +112,9 @@ export default function TravelInfoEditor({
         slug,
         title: title.trim(),
         location: location.trim(),
+        // 有坐标带坐标；手输过（coords 为 null）则显式清空端点坐标，避免服务端保留旧坐标
+        locationLat: coords ? coords.lat : null,
+        locationLng: coords ? coords.lng : null,
         description: description.trim(),
         startDate: startDate || null,
         endDate: endDate || null,
@@ -141,7 +156,10 @@ export default function TravelInfoEditor({
               <input
                 id="edit-travel-location"
                 value={location}
-                onChange={(e) => setLocation(e.target.value)}
+                onChange={(e) => {
+                  setLocation(e.target.value)
+                  setCoords(null)
+                }}
                 onFocus={() => setLocFocus(true)}
                 placeholder="城市或地区，例如 乌鲁木齐"
                 maxLength={120}
@@ -151,7 +169,10 @@ export default function TravelInfoEditor({
               {location && (
                 <button
                   type="button"
-                  onClick={() => setLocation('')}
+                  onClick={() => {
+                    setLocation('')
+                    setCoords(null)
+                  }}
                   aria-label="清空目的地"
                   className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full text-[var(--m-faint)] active:scale-95"
                 >
@@ -159,6 +180,15 @@ export default function TravelInfoEditor({
                 </button>
               )}
             </div>
+            <button
+              type="button"
+              onClick={() => setPickerOpen(true)}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-[var(--m-line)] px-3 py-1.5 text-[12px] font-medium text-[var(--m-text)] active:scale-95"
+            >
+              <Icon icon={MapPinned} size="sm" tone="accent" />
+              地图选点
+              {coords && <span className="text-[var(--m-faint)]">已定位</span>}
+            </button>
             {locSuggestions.length > 0 && (
               <ul className="mt-2 overflow-hidden rounded-2xl border border-[var(--m-line)]">
                 {locSuggestions.map((s, i) => (
@@ -167,6 +197,7 @@ export default function TravelInfoEditor({
                       type="button"
                       onClick={() => {
                         setLocation(s.value)
+                        setCoords(null)
                         setLocFocus(false)
                       }}
                       className={`flex w-full items-center justify-between px-3.5 py-3 text-left text-[15px] text-[var(--m-text)] active:bg-[var(--m-accent-soft)] ${i > 0 ? 'border-t border-[var(--m-line)]' : ''}`}
@@ -273,6 +304,19 @@ export default function TravelInfoEditor({
           setEndDate(e)
         }}
         onClose={() => setShowPicker(false)}
+      />
+
+      <PlacePickerSheet
+        open={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        initialQuery={location}
+        cityHint={location || undefined}
+        onSelect={(place) => {
+          setLocation(place.name)
+          setCoords({ lat: place.lat, lng: place.lng })
+          setLocFocus(false)
+          setPickerOpen(false)
+        }}
       />
     </div>
   )

@@ -21,6 +21,9 @@ export interface UpdateTravelInfoInput {
   slug: string
   title?: string
   location?: string
+  /** 目的地精确坐标（GCJ-02）；null 表示清空，缺省表示不改 */
+  locationLat?: number | null
+  locationLng?: number | null
   description?: string
   startDate?: string | null
   endDate?: string | null
@@ -119,6 +122,10 @@ export async function updateTravelInfo(input: UpdateTravelInfoInput): Promise<Up
       const data: Record<string, unknown> = {}
       if (input.title !== undefined) data.title = input.title
       if (input.location !== undefined) data.location = input.location || null
+      if (input.locationLat !== undefined || input.locationLng !== undefined) {
+        data.locationLat = input.locationLat ?? null
+        data.locationLng = input.locationLng ?? null
+      }
       if (input.description !== undefined) data.description = input.description || null
       if (input.startDate !== undefined) data.startDate = input.startDate ? new Date(input.startDate).getTime() : null
       if (input.endDate !== undefined) data.endDate = input.endDate ? new Date(input.endDate).getTime() : null
@@ -151,6 +158,8 @@ export async function updateTravelInfo(input: UpdateTravelInfoInput): Promise<Up
           body: JSON.stringify({
             title: input.title,
             location: input.location,
+            locationLat: input.locationLat,
+            locationLng: input.locationLng,
             description: input.description,
             startDate: input.startDate,
             endDate: input.endDate,

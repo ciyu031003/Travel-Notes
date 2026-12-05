@@ -46,6 +46,13 @@ export const PUT = withAuth(async (request, _ctx, routeContext) => {
     const result = await updateTravelInfo(travel.id, {
       title: body.title,
       location: body.location,
+      // 地图选点的精确坐标：null 表示清空，缺省表示不改
+      ...(body.locationLat !== undefined || body.locationLng !== undefined
+        ? {
+            locationLat: body.locationLat === null ? null : Number(body.locationLat),
+            locationLng: body.locationLng === null ? null : Number(body.locationLng),
+          }
+        : {}),
       description: body.description === undefined ? undefined : body.description ?? '',
       startDate: body.startDate === undefined ? undefined : body.startDate ? String(body.startDate) : null,
       endDate: body.endDate === undefined ? undefined : body.endDate ? String(body.endDate) : null,

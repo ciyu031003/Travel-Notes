@@ -116,6 +116,73 @@ test('改目的地与日期区间 → 保存后详情页按新数据渲染，章
   await expect(page.getByText(/DAY 05/).first()).toBeVisible({ timeout: 20_000 })
 })
 
+test('编辑页「地图选点」选景点 → 目的地回填景点名，保存请求带上精确坐标', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const FAKE_AMAP = `
+window.AMap = {
+  Map: class {
+    constructor() {} add() {} remove() {} destroy() {} resize() {} setCenter() {} setMapStyle() {} setStatus() {} setZoomAndCenter() {}
+    on(e, cb) { if (e === 'complete') setTimeout(cb, 20); if (e === 'click') window.__amapClick = (lat, lng) => cb({ lnglat: { lat, lng } }) }
+  },
+  Marker: class {
+    constructor() {}
+    setMap() {} setPosition() {}
+    on(e, cb) { if (e === 'click') { window.__markerClickers = window.__markerClickers || []; window.__markerClickers.push(cb) } }
+  },
+}
+`
+  await page.route('**/webapi.amap.com/**', (route) => route.fulfill({ status: 200, contentType: 'application/javascript', body: FAKE_AMAP }))
+  await page.route('**/api/map/flags', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ enabled: true, searchEnabled: true, regeoEnabled: true }) }),
+  )
+  await page.route('**/api/map/city-highlights**', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        city: '南京',
+        center: { lat: 32.06, lng: 118.79 },
+        bounds: { minLat: 31.9, maxLat: 32.2, minLng: 118.6, maxLng: 119.0 },
+        counts: { fiveA: 1, themePark: 0, scenic: 8 },
+        degraded: false,
+        attractions: [{ id: 'a1', name: '中山陵', lat: 32.0603, lng: 118.8486, category: 'five-a' }],
+      }),
+    }),
+  )
+  /** 捕获保存请求体：验证坐标确实随 PATCH 一起提交（不是只改了文本） */
+  let putBody: Record<string, unknown> | null = null
+  await page.route('**/api/travels/by-slug/**', async (route) => {
+    if (route.request().method() === 'PUT') {
+      putBody = JSON.parse(route.request().postData() || '{}') as Record<string, unknown>
+    }
+    await route.continue()
+  })
+
+  await createTravel(page, `E2E 地图选点 ${Date.now()}`)
+  await tapButton(page, '编辑信息')
+  const sheet = page.getByRole('dialog', { name: '编辑旅行信息' })
+  await expect(sheet).toBeVisible({ timeout: 15_000 })
+
+  await tapButton(page, '地图选点')
+  // 景点数据到位（图例出现 5A ×1）后，模拟点击景点图标
+  await expect(page.getByTestId('picker-city-highlights')).toContainText('5A ×1', { timeout: 20_000 })
+  await page.waitForTimeout(300)
+  await page.evaluate(() => {
+    const clickers = (window as unknown as { __markerClickers?: Array<() => void> }).__markerClickers || []
+    for (const click of clickers) click()
+  })
+  await expect(page.getByText('已选位置')).toBeVisible({ timeout: 10_000 })
+  await tapButton(page, '用这个位置')
+  await expect(sheet.getByLabel('去哪？')).toHaveValue('中山陵')
+
+  await tapButton(page, /^保存$/)
+  await expect.poll(() => putBody, { timeout: 20_000 }).not.toBeNull()
+  const body = putBody as unknown as { location?: string; locationLat?: number; locationLng?: number }
+  expect(body.location).toBe('中山陵')
+  expect(Math.abs(Number(body.locationLat) - 32.0603)).toBeLessThan(1)
+  expect(Math.abs(Number(body.locationLng) - 118.8486)).toBeLessThan(1)
+})
+
 test('改标题 → 地址跟着换 slug，详情页仍可访问', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await createTravel(page, `E2E 旧名字 ${Date.now()}`)
