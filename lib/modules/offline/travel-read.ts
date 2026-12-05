@@ -161,6 +161,9 @@ export interface LocalTravelInfo {
   spaceId: number | null
   description?: string
   location?: string
+  /** 目的地精确坐标（GCJ-02）；本地行来自地图选点或远端回填 */
+  locationLat?: number | null
+  locationLng?: number | null
   startDate?: string | null
   endDate?: string | null
   travelType?: string | null
@@ -191,6 +194,7 @@ export async function readLocalTravelBySlug(slug: string): Promise<LocalTravelIn
      */
     const wanted = [
       'id', 'remoteId', 'title', 'slug', 'spaceId', 'description', 'location',
+      'locationLat', 'locationLng',
       'startDate', 'endDate', 'travelType', 'companions', 'syncStatus', 'budget', 'cover',
     ]
     const available = await tableColumnNames('travel')
@@ -250,6 +254,8 @@ export async function readLocalTravelBySlug(slug: string): Promise<LocalTravelIn
     const travelTypeRaw = at(r, 'travelType')
     const descriptionRaw = at(r, 'description')
     const locationRaw = at(r, 'location')
+    const locationLatRaw = at(r, 'locationLat')
+    const locationLngRaw = at(r, 'locationLng')
     const slugRaw = at(r, 'slug')
     const titleRaw = at(r, 'title')
 
@@ -263,6 +269,15 @@ export async function readLocalTravelBySlug(slug: string): Promise<LocalTravelIn
       spaceId: spaceIdRaw == null ? null : Number(spaceIdRaw),
       description: descriptionRaw == null ? undefined : String(descriptionRaw),
       location: locationRaw == null ? undefined : String(locationRaw),
+      // 坐标成对才下发：半坐标按「无坐标」处理（与线上归一化口径一致）
+      locationLat:
+        locationLatRaw != null && locationLngRaw != null && Number.isFinite(Number(locationLatRaw))
+          ? Number(locationLatRaw)
+          : null,
+      locationLng:
+        locationLatRaw != null && locationLngRaw != null && Number.isFinite(Number(locationLngRaw))
+          ? Number(locationLngRaw)
+          : null,
       startDate: startMs ? new Date(startMs).toISOString() : null,
       endDate: endMs ? new Date(endMs).toISOString() : null,
       travelType: travelTypeRaw == null ? null : String(travelTypeRaw),

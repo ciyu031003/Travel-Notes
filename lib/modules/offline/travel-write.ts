@@ -85,6 +85,9 @@ export async function createTravel(input: CreateTravelInput): Promise<CreateTrav
             slug: localSlug,
             description: input.description || null,
             location: input.location?.trim() || null,
+            // 精确坐标：老库缺列时 writeLocalEntity 会按真实列过滤跳过，队列 payload 仍带全量
+            locationLat: input.locationLat ?? null,
+            locationLng: input.locationLng ?? null,
             cover: null,
             startDate: input.startDate ? new Date(input.startDate).getTime() : null,
             endDate: input.endDate ? new Date(input.endDate).getTime() : null,

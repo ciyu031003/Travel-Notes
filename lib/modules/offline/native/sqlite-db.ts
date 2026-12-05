@@ -58,7 +58,7 @@ export const DESIRED_COLUMNS: Record<string, Array<[string, string]>> = {
   ],
   travel: [
     ['remoteId', 'INTEGER'], ['title', 'TEXT'], ['slug', 'TEXT'], ['description', 'TEXT'],
-    ['location', 'TEXT'], ['cover', 'TEXT'], ['startDate', 'INTEGER'], ['endDate', 'INTEGER'],
+    ['location', 'TEXT'], ['locationLat', 'REAL'], ['locationLng', 'REAL'], ['cover', 'TEXT'], ['startDate', 'INTEGER'], ['endDate', 'INTEGER'],
     ['coverMediaId', 'INTEGER'], ['status', 'TEXT'], ['visibility', 'TEXT'], ['travelType', 'TEXT'],
     ['companions', 'TEXT'], ['isPublic', 'INTEGER'], ['budget', 'REAL'], ['spaceId', 'INTEGER'],
     ['ownerId', 'INTEGER'], ['updatedAt', 'INTEGER'], ['syncStatus', 'TEXT'], ['deleted', 'INTEGER'],

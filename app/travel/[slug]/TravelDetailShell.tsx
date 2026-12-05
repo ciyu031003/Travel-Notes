@@ -146,6 +146,8 @@ export default function TravelDetailShell({ slugProp }: { slugProp?: string }) {
             contentHtml: '',
             tags: null,
             location: local.location ?? null,
+            locationLat: local.locationLat ?? null,
+            locationLng: local.locationLng ?? null,
             cover: local.cover ?? null,
             travelType: local.travelType ?? null,
             companions: local.companions ?? null,

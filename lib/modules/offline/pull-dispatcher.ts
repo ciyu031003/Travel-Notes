@@ -100,6 +100,8 @@ function mapTravelRow(t: any): PullEntity {
       slug: t.slug,
       description: t.description ?? null,
       location: t.location ?? null,
+      locationLat: t.locationLat ?? null,
+      locationLng: t.locationLng ?? null,
       cover: t.cover ?? null,
       startDate: t.startDate ? new Date(t.startDate).getTime() : null,
       endDate: t.endDate ? new Date(t.endDate).getTime() : null,

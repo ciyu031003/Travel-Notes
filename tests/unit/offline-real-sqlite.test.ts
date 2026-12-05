@@ -170,6 +170,33 @@ describe('真实 SQLite · 全新安装', () => {
     expect(db).toBeTruthy()
   })
 
+  it('目的地精确坐标：本地行可读回，且同步队列 payload 带上坐标（联网补传不丢精度）', async () => {
+    await initOffline()
+    const queue = new SyncQueue(new SqliteSyncQueueStorage())
+    await writeLocalEntity(
+      {
+        table: 'travel',
+        id: 'local-coords',
+        entityType: 'TRAVEL',
+        remoteId: null,
+        operation: 'CREATE',
+        data: { ...TRAVEL_DATA, slug: 'hang-zhou-2-tian', title: '杭州两日', locationLat: 30.2425, locationLng: 120.1508 },
+      },
+      queue,
+    )
+
+    const t = await readLocalTravelBySlug('hang-zhou-2-tian')
+    expect(t).not.toBeNull()
+    expect(t!.locationLat).toBeCloseTo(30.2425, 4)
+    expect(t!.locationLng).toBeCloseTo(120.1508, 4)
+
+    // 队列 payload 必须带坐标：SyncEngine 上传时用 payload 建云端旅行
+    const pending = await queue.pending()
+    const payload = JSON.parse(String(pending[0].payload)) as Record<string, number>
+    expect(payload.locationLat).toBeCloseTo(30.2425, 4)
+    expect(payload.locationLng).toBeCloseTo(120.1508, 4)
+  })
+
   it('同步队列 add/list/update/remove 全链路', async () => {
     await initOffline()
     const storage = new SqliteSyncQueueStorage()
