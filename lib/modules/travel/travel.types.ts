@@ -130,6 +130,9 @@ export interface TravelPublicDetail {
   contentHtml: string
   tags: string[] | null
   location: string | null
+  /** 目的地精确坐标（GCJ-02）；null = 只有文本，地图按城市兜底 */
+  locationLat?: number | null
+  locationLng?: number | null
   cover: string | null
   /** 由 coverMedia 规范化出来的封面 URL（缩略图优先）；前台「设为封面」后据此即时可见 */
   coverUrl: string | null

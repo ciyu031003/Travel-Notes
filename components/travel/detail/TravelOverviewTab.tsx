@@ -122,7 +122,23 @@ export default function TravelOverviewTab({
       )}
 
       {/* 足迹地图（P1/P3）：有 key 走实时地图，无 key/离线自动降级为离线示意图 */}
-      <TripMapCard location={travel.location} visited={travel.status === 'COMPLETED'} />
+      <TripMapCard
+        location={travel.location}
+        places={
+          travel.locationLat != null && travel.locationLng != null
+            ? [
+                {
+                  name: travel.location || '目的地',
+                  lat: travel.locationLat,
+                  lng: travel.locationLng,
+                  coordSys: 'gcj02' as const,
+                  source: 'amap' as const,
+                },
+              ]
+            : undefined
+        }
+        visited={travel.status === 'COMPLETED'}
+      />
 
       {/* 打卡地点 + 累计足迹：地图标记点、完成旅行插旗庆祝、跨旅行叠加 */}
       <TravelPlacesSection travelId={travel.id} status={travel.status} location={travel.location} />

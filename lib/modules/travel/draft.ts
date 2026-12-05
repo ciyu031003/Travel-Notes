@@ -15,6 +15,9 @@ import { provinces } from '@/data/provinces'
 export interface TravelDraft {
   /** 目的地 → Travel.location（画册按城市成册依赖它，见 travel.service.createTravel 注释） */
   location: string
+  /** 地图选点得到的精确坐标（GCJ-02）；手输地点时为 null（地图按城市文本兜底） */
+  locationLat: number | null
+  locationLng: number | null
   startDate: string
   endDate: string
   title: string
@@ -34,6 +37,8 @@ export interface TravelDraft {
 
 export const EMPTY_TRAVEL_DRAFT: TravelDraft = {
   location: '',
+  locationLat: null,
+  locationLng: null,
   startDate: '',
   endDate: '',
   title: '',

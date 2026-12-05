@@ -63,6 +63,9 @@ export interface TravelInfoForDetail {
   contentHtml?: string
   tags?: string[] | null
   location: string | null
+  /** 目的地精确坐标（GCJ-02，地图选点写入）；null/缺省 = 只有文本，按城市兜底 */
+  locationLat?: number | null
+  locationLng?: number | null
   cover: string | null
   coverUrl?: string | null
   coverMediaId?: number | null

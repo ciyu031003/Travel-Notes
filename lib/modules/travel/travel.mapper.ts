@@ -238,6 +238,9 @@ export function mapTravelPublicDetail(t: any, contentHtml: string): TravelPublic
     contentHtml,
     tags: t.tags ? safeParseTags(t.tags) : null,
     location: t.location,
+    /** 目的地精确坐标（地图选点写入）；为空表示只有文本，地图卡按城市兜底 */
+    locationLat: t.locationLat ?? null,
+    locationLng: t.locationLng ?? null,
     cover: t.cover,
     coverUrl: coverUrl ?? null,
     coverMediaId: t.coverMediaId ?? null,

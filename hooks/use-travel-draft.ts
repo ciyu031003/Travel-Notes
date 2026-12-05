@@ -142,6 +142,10 @@ export function useTravelDraft(enabled: boolean) {
       title: draft.title.trim(),
       description: draft.description.trim() || undefined,
       location: draft.location.trim() || undefined,
+      // 地图选点的精确坐标：只在成对时透传，手输文本不带坐标（服务端按城市文本兜底）
+      ...(draft.locationLat != null && draft.locationLng != null
+        ? { locationLat: draft.locationLat, locationLng: draft.locationLng }
+        : {}),
       startDate: draft.startDate || undefined,
       endDate: draft.endDate || undefined,
       travelType: draft.travelType as never,

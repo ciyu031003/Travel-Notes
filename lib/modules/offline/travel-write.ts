@@ -18,6 +18,9 @@ export interface CreateTravelInput {
   endDate?: string
   /** 目的地 → `Travel.location`（画册按城市成册依赖它，见 travel.service.createTravel 注释） */
   location?: string
+  /** 目的地精确坐标（GCJ-02）：在线创建时随请求体带给服务端；离线本地行暂无该列（联网后补传会丢精度，可接受） */
+  locationLat?: number | null
+  locationLng?: number | null
   isPublic?: boolean
   /** 可见性三档（PRIVATE/SPACE/PUBLIC）；服务端据此写 visibility */
   visibility?: 'PRIVATE' | 'SPACE' | 'PUBLIC'

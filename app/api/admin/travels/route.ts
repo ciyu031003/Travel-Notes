@@ -9,6 +9,7 @@ import { ApiError } from '@/lib/api-response'
 import { withAuth, parseBody } from '@/lib/api/handler'
 import { prisma } from '@/lib/db'
 import { readIdempotencyKey, withIdempotency } from '@/lib/api/idempotency'
+import { normalizeLocationCoordsForWrite } from '@/lib/modules/travel/location-coords'
 
 const TRAVEL_TYPES = ['ALONE', 'COUPLE', 'FAMILY', 'FRIENDS', 'BFF', 'GROUP', 'OTHER'] as const
 
@@ -31,6 +32,9 @@ const CreateTravelSchema = z.object({
   startDate: z.string().optional().nullable(),
   endDate: z.string().optional().nullable(),
   location: z.string().max(200).optional().nullable(),
+  /** 地图选点得到的精确坐标（GCJ-02）；与 location 文本一起落库，地图卡优先用它 */
+  locationLat: z.number().finite().min(-90).max(90).optional().nullable(),
+  locationLng: z.number().finite().min(-180).max(180).optional().nullable(),
 })
 
 /** 校验并归一化目的地：可选，最长 120 字（DB 列 255），去掉首尾空白 */
@@ -116,6 +120,8 @@ export const POST = withAuth(async (request, ctx) => {
           startDate: body.startDate || undefined,
           endDate: body.endDate || undefined,
           location: normalizeLocation(body.location),
+          // 坐标成对归一化：只写合法成对值，半坐标直接丢弃（不写 0,0）
+          ...normalizeLocationCoordsForWrite(body.locationLat, body.locationLng),
           ownerId: ctx.userId,
           isPublic: visibility === 'PUBLIC',
           visibility,

@@ -83,6 +83,9 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
           contentHtml: travel.contentHtml,
           tags: travel.tags,
           location: travel.location,
+          // 目的地精确坐标（地图选点写入）；地图卡优先用它，为空则按 location 文本兜底
+          locationLat: travel.locationLat ?? null,
+          locationLng: travel.locationLng ?? null,
           cover: travel.cover,
           // 封面规范化 URL（coverMedia 缩略图优先）：相册「设为封面」后即时可见
           coverUrl: travel.coverUrl,

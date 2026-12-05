@@ -385,7 +385,8 @@ export default function TravelComposerForm({
       .join(' · ') || '三步就出发'
 
   const selectLocation = (value: string) => {
-    patch({ location: value })
+    // 从建议里选文本 = 没有地图坐标（清掉旧坐标，避免坐标与文本对不上）
+    patch({ location: value, locationLat: null, locationLng: null })
     setLocFocus(false)
     setLocPicked(true)
   }
@@ -534,7 +535,7 @@ export default function TravelComposerForm({
                   id="travel-location"
                   ref={locInputRef}
                   value={draft.location}
-                  onChange={(e) => patch({ location: e.target.value })}
+                  onChange={(e) => patch({ location: e.target.value, locationLat: null, locationLng: null })}
                   onFocus={() => setLocFocus(true)}
                   onKeyDown={(e) => {
                     const hasList = locSuggestions.length > 0
@@ -577,7 +578,7 @@ export default function TravelComposerForm({
                 {draft.location && (
                   <button
                     type="button"
-                    onClick={() => { patch({ location: '' }); locInputRef.current?.focus() }}
+                    onClick={() => { patch({ location: '', locationLat: null, locationLng: null }); locInputRef.current?.focus() }}
                     aria-label="清空目的地"
                     className="tn-field-clear"
                   >
@@ -1221,7 +1222,7 @@ export default function TravelComposerForm({
         onClose={() => setPickerOpen(false)}
         initialQuery={draft.location}
         cityHint={draft.location || undefined}
-        onSelect={(place) => patch({ location: place.name })}
+        onSelect={(place) => patch({ location: place.name, locationLat: place.lat, locationLng: place.lng })}
       />
 
       {/* 保持挂载（用 open 控制）：BottomSheet 的退场弹簧动画需要组件在场 */}

@@ -10,6 +10,7 @@ import { prisma } from '../../db'
 import type { Prisma } from '@prisma/client'
 import { syncTravelPost, unpublishTravelPost } from '../social/travel-post.service'
 import { yuanToCents } from './money'
+import { normalizeLocationCoordsForWrite } from './location-coords'
 import { unifiedMarkdownRenderer } from '../../infrastructure/markdown'
 import { skipDbOnBuild } from '../../db-guard'
 import { storageKeyToUrl } from '../../media-url'
@@ -265,6 +266,9 @@ export async function createTravel(input: {
    * 容易出现"串册 / 归错城市"。所以新建表单必须能写入它。
    */
   location?: string
+  /** 目的地精确坐标（GCJ-02）；地图选点时写入，地图卡优先使用 */
+  locationLat?: number | null
+  locationLng?: number | null
   ownerId?: number | null
   isPublic?: boolean
   /**
@@ -308,6 +312,10 @@ export async function createTravel(input: {
         slug,
         description: input.description || null,
         location: input.location?.trim() || null,
+        // 精确坐标：与 location 文本同一次写入；未提供时保持 NULL（地图卡按文本兜底）
+        ...(input.locationLat != null && input.locationLng != null
+          ? { locationLat: input.locationLat, locationLng: input.locationLng }
+          : {}),
         startDate: input.startDate ? new Date(input.startDate) : null,
         endDate: input.endDate ? new Date(input.endDate) : null,
         status: 'PLANNED',
@@ -358,6 +366,9 @@ export async function updateTravelInfo(
   input: {
     title?: string
     location?: string
+    /** 目的地精确坐标（GCJ-02）；提供则覆盖，传 null 表示清空 */
+    locationLat?: number | null
+    locationLng?: number | null
     startDate?: string | null
     endDate?: string | null
     description?: string | null
@@ -378,6 +389,13 @@ export async function updateTravelInfo(
   const data: Record<string, unknown> = {}
   if (title !== undefined) data.title = title
   if (input.location !== undefined) data.location = input.location.trim() || null
+  if (input.locationLat !== undefined || input.locationLng !== undefined) {
+    const coords = normalizeLocationCoordsForWrite(input.locationLat, input.locationLng)
+    if ('locationLat' in coords) {
+      data.locationLat = coords.locationLat
+      data.locationLng = coords.locationLng
+    }
+  }
   if (input.description !== undefined) data.description = input.description?.trim() || null
   if (input.startDate !== undefined) data.startDate = input.startDate ? new Date(input.startDate) : null
   if (input.endDate !== undefined) data.endDate = input.endDate ? new Date(input.endDate) : null
@@ -540,6 +558,13 @@ export async function updateTravel(id: number, input: any): Promise<void> {
   // 目的地：后台表单此前不支持改它，而画册按城市成册依赖 `location`，
   // 导致"目的地填错了只能删了重建"。补上。
   if (input.location !== undefined) data.location = input.location?.trim() || null
+  if (input.locationLat !== undefined || input.locationLng !== undefined) {
+    const coords = normalizeLocationCoordsForWrite(input.locationLat, input.locationLng)
+    if ('locationLat' in coords) {
+      data.locationLat = coords.locationLat
+      data.locationLng = coords.locationLng
+    }
+  }
   if (input.startDate !== undefined) data.startDate = input.startDate ? new Date(input.startDate) : null
   if (input.endDate !== undefined) data.endDate = input.endDate ? new Date(input.endDate) : null
   if (input.status !== undefined) data.status = input.status

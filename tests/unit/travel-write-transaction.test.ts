@@ -164,6 +164,38 @@ describe('createTravel：Travel + TravelDay + TravelPost 同事务', () => {
       expect.objectContaining({ travelId: 44 }),
     )
   })
+
+  it('地图选点的精确坐标随旅行一起落库；未提供坐标时不写（避免覆盖成 0,0）', async () => {
+    on('travel', 'create', () => ({ id: 45 }))
+    on('travel', 'findFirst', () => null)
+    on('travelPost', 'findUnique', () => null)
+    on('travelPost', 'create', () => ({ id: 901 }))
+    on('travelDay', 'count', () => 0)
+    on('travelDay', 'createMany', () => ({ count: 1 }))
+
+    await createTravel({
+      title: '杭州两日',
+      ownerId: 7,
+      location: '西湖风景名胜区',
+      locationLat: 30.2425,
+      locationLng: 120.1508,
+    })
+    const withCoords = callOf('travel', 'create').args[0].data
+    expect(withCoords.locationLat).toBeCloseTo(30.2425, 4)
+    expect(withCoords.locationLng).toBeCloseTo(120.1508, 4)
+
+    reset()
+    on('travel', 'create', () => ({ id: 46 }))
+    on('travel', 'findFirst', () => null)
+    on('travelPost', 'findUnique', () => null)
+    on('travelPost', 'create', () => ({ id: 902 }))
+    on('travelDay', 'count', () => 0)
+    on('travelDay', 'createMany', () => ({ count: 1 }))
+    await createTravel({ title: '苏州两日', ownerId: 7, location: '苏州' })
+    const noCoords = callOf('travel', 'create').args[0].data
+    expect('locationLat' in noCoords).toBe(false)
+    expect('locationLng' in noCoords).toBe(false)
+  })
 })
 
 describe('deleteTravel：公开帖清理与删除同事务', () => {
