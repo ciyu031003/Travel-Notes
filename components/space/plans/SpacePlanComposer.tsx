@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils'
 import { usePlanRecommend } from '@/lib/plan/use-plan-recommend'
 import {
   buildImportSpots,
+  isHotRecommendedPlan,
   groupImportByDay,
   importDateRange,
   previewDays,
@@ -598,8 +599,15 @@ export function SpacePlanComposer({
                     <li key={plan.source + '-' + plan.sourceId} className="rounded-[12px] bg-[var(--m-surface-solid)] px-2.5 py-2">
                       <div className="flex items-center gap-2">
                         <div className="min-w-0 flex-1">
-                          <p className="truncate text-[13px] font-semibold text-[var(--m-text)]">{plan.title}</p>
-                          <p className="truncate text-[11px] text-[var(--m-muted)]">
+                          <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[var(--m-text)]">
+                            <span className="truncate">{plan.title}</span>
+                            {isHotRecommendedPlan(plan) && (
+                              <span className="flex-none rounded-full bg-[var(--ui-space-accent-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--ui-space-accent-strong)]">
+                                热门
+                              </span>
+                            )}
+                          </p>
+                          <p className="line-clamp-2 text-[11px] leading-[16px] text-[var(--m-muted)]">
                             {(plan.source === 'plan' ? '公开计划' : '旅行圈行程') + (plan.authorName ? ' · ' + plan.authorName : '')}
                             {' · ' + plan.days + ' 天 · ' + plan.itemCount + ' 处地点'}
                             {(plan.importedCount ?? 0) > 0 ? ' · 被 ' + plan.importedCount + ' 人导入' : ''}

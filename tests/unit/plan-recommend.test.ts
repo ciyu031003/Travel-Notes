@@ -10,6 +10,10 @@ import {
   isPlaceholderPlanItem,
   planItemKindOf,
   previewDays,
+  RECOMMEND_HOT_THRESHOLD,
+  RECOMMEND_WEIGHTS,
+  scoreRecommendedPlan,
+  isHotRecommendedPlan,
   type RecommendRow,
 } from '@/lib/modules/space/plan-recommend'
 
@@ -292,5 +296,37 @@ describe('旅行来源的被导入次数', () => {
       },
     ])
     expect(travel.importedCount).toBe(5)
+  })
+})
+describe('推荐排序权重', () => {
+  it('目的地命中优先于热度：冷门同城行程仍排在有热度的异地行程前面', () => {
+    const local = scoreRecommendedPlan({ keywordHit: true, daysDelta: 0, itemCount: 4, importedCount: 0 })
+    const remote = scoreRecommendedPlan({ keywordHit: false, daysDelta: 0, itemCount: 8, importedCount: 8 })
+    expect(local).toBeGreaterThan(remote)
+  })
+
+  it('天数一致加分、差一天扣分，且热度封顶', () => {
+    const exact = scoreRecommendedPlan({ keywordHit: false, daysDelta: 0, itemCount: 5 })
+    const off = scoreRecommendedPlan({ keywordHit: false, daysDelta: 1, itemCount: 5 })
+    expect(exact - off).toBe(RECOMMEND_WEIGHTS.daysExact + RECOMMEND_WEIGHTS.daysDeltaPenalty)
+    const hot9 = scoreRecommendedPlan({ keywordHit: false, daysDelta: 0, itemCount: 0, importedCount: 9 })
+    const hot100 = scoreRecommendedPlan({ keywordHit: false, daysDelta: 0, itemCount: 0, importedCount: 100 })
+    expect(hot100).toBe(hot9)
+    expect(hot100 - scoreRecommendedPlan({ keywordHit: false, daysDelta: 0, itemCount: 0 })).toBe(RECOMMEND_WEIGHTS.popularityCap)
+  })
+
+  it('热门阈值', () => {
+    expect(isHotRecommendedPlan({ importedCount: RECOMMEND_HOT_THRESHOLD - 1 })).toBe(false)
+    expect(isHotRecommendedPlan({ importedCount: RECOMMEND_HOT_THRESHOLD })).toBe(true)
+    expect(isHotRecommendedPlan({})).toBe(false)
+  })
+
+  it('mapPlanRecommendRows 排序：同目的地时热度高的在前', () => {
+    const rows = [
+      { id: 1, title: '冷门', destination: '大理', importedCount: 0, days: [{ sortOrder: 0, items: [{ title: 'A', place: 'A', lat: 25.6, lng: 100.2 }] }] },
+      { id: 2, title: '热门', destination: '大理', importedCount: 8, days: [{ sortOrder: 0, items: [{ title: 'B', place: 'B', lat: 25.6, lng: 100.2 }] }] },
+    ]
+    const result = mapPlanRecommendRows(rows, { keyword: '大理', limit: 2 })
+    expect(result[0].title).toBe('热门')
   })
 })

@@ -79,6 +79,38 @@ const MAX_IMPORT_SPOTS = 12
 /** 导入时点位离目的地城市中心超过这个距离 → 视为异常坐标，不加入地图 */
 export const IMPORT_MAX_DISTANCE_KM = 500
 
+/** 推荐评分的加权项（集中在一处，便于调参与单测） */
+export const RECOMMEND_WEIGHTS = {
+  /** 目的地命中（用户输入的城市和行程目的地一致） */
+  keywordHit: 20,
+  /** 天数完全一致 */
+  daysExact: 6,
+  /** 每差一天扣分 */
+  daysDeltaPenalty: 5,
+  /** 热度：被导入次数（封顶，避免老爆款长期霸榜） */
+  popularity: 1,
+  popularityCap: 8,
+} as const
+
+/**
+ * 推荐排序分。
+ *  · 目的地命中权重最高：用户搜「大理」就不该先看到「丽江」；
+ *  · 天数匹配次之：3 天行程推 7 天行程参考价值低；
+ *  · 再按地点数（丰富度）与「被导入次数」（真实热度，来自 1.30.45 的计数）;
+ *  · 热度封顶 8 分，防止一条老爆款长期压住新内容。
+ */
+export function scoreRecommendedPlan(input: {
+  keywordHit: boolean
+  daysDelta: number
+  itemCount: number
+  importedCount?: number
+}): number {
+  const { keywordHit, daysDelta, itemCount, importedCount = 0 } = input
+  const popularity = Math.min(Math.max(0, importedCount), RECOMMEND_WEIGHTS.popularityCap) * RECOMMEND_WEIGHTS.popularity
+  const daysScore = daysDelta === 0 ? RECOMMEND_WEIGHTS.daysExact : -daysDelta * RECOMMEND_WEIGHTS.daysDeltaPenalty
+  return (keywordHit ? RECOMMEND_WEIGHTS.keywordHit : 0) + daysScore + Math.min(itemCount, 12) + popularity
+}
+
 /** 行 → 推荐卡片（含启发式评分）；纯函数，便于单测 */
 export function mapRecommendRows(
   rows: readonly RecommendRow[],
@@ -123,7 +155,12 @@ export function mapRecommendRows(
     const dayCount = Math.max(1, days.length)
     const locationHit = keyword && row.location && row.location.includes(keyword) ? 1 : 0
     const daysDelta = options.days ? Math.abs(dayCount - options.days) : 0
-    const score = locationHit * 20 - daysDelta * 6 + Math.min(items.length, 12)
+    const score = scoreRecommendedPlan({
+      keywordHit: Boolean(locationHit),
+      daysDelta,
+      itemCount: items.length,
+      importedCount: typeof row.importedCount === 'number' ? row.importedCount : 0,
+    })
 
     plans.push({
       source: 'travel',
@@ -259,7 +296,12 @@ export function mapPlanRecommendRows(
       days: dayCount,
       itemCount: items.length,
       importedCount: typeof row.importedCount === 'number' ? row.importedCount : 0,
-      score: locationHit * 20 - daysDelta * 6 + Math.min(items.length, 12),
+      score: scoreRecommendedPlan({
+        keywordHit: Boolean(locationHit),
+        daysDelta,
+        itemCount: items.length,
+        importedCount: typeof row.importedCount === 'number' ? row.importedCount : 0,
+      }),
       items,
     })
   }
@@ -360,4 +402,10 @@ export function previewDays(plan: Pick<RecommendedPlan, 'items'>): Array<{
   return Array.from(groups.entries())
     .sort((a, b) => a[0] - b[0])
     .map(([dayIndex, items]) => ({ dayIndex, items }))
+}
+/** 推荐卡片「热门」判定：被导入 >= 5 次（阈值集中在这里，UI 不散落魔法数字） */
+export const RECOMMEND_HOT_THRESHOLD = 5
+
+export function isHotRecommendedPlan(plan: Pick<RecommendedPlan, 'importedCount'>): boolean {
+  return (plan.importedCount ?? 0) >= RECOMMEND_HOT_THRESHOLD
 }
