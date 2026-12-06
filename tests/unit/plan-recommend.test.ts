@@ -4,6 +4,7 @@ import {
   formatPlanItemTime,
   groupImportByDay,
   importDateRange,
+  isImportablePoint,
   mapPlanRecommendRows,
   mapRecommendRows,
   isPlaceholderPlanItem,
@@ -240,5 +241,41 @@ describe('导入时间轴（保留原时间，落到目标天的同一时刻）'
     expect(days).toHaveLength(2)
     expect(days[0].items[0]).toEqual({ time: '09:30', title: '古城早餐' })
     expect(days[1].items[0].time).toBe('08:00')
+  })
+})
+describe('导入时拦截异常坐标（>500km 不入标记）', () => {
+  const anchor = { lat: 25.6065, lng: 100.2676 } // 大理
+  it('isImportablePoint：同城保留、跨省/0,0 丢弃、无 anchor 时全部保留', () => {
+    expect(isImportablePoint({ lat: 25.8496, lng: 100.1265 }, anchor)).toBe(true)
+    expect(isImportablePoint({ lat: 45.8038, lng: 126.535 }, anchor)).toBe(false)
+    expect(isImportablePoint({ lat: 0, lng: 0 }, anchor)).toBe(false)
+    expect(isImportablePoint({ lat: 0, lng: 0 }, null)).toBe(true)
+  })
+
+  it('buildImportSpots / groupImportByDay 都按 anchor 过滤', () => {
+    const plan = {
+      items: [
+        { dayIndex: 0, title: '大理古城', type: 'SPOT', lat: 25.6065, lng: 100.2676 },
+        { dayIndex: 0, title: '洱海', type: 'SPOT', lat: 25.7489, lng: 100.1782 },
+        { dayIndex: 1, title: '异常点', type: 'SPOT', lat: 45.8, lng: 126.5 },
+      ],
+    }
+    expect(buildImportSpots(plan, { anchor })).toHaveLength(2)
+    const groups = groupImportByDay(plan, { anchor })
+    expect(groups).toHaveLength(1)
+    expect(groups[0].items.map((item) => item.name)).toEqual(['大理古城', '洱海'])
+  })
+})
+
+describe('被导入次数（importedCount）', () => {
+  it('计划来源透出 importedCount，旅行来源为 0/undefined', () => {
+    const [plan] = mapPlanRecommendRows([
+      { id: 5, title: '公开计划', destination: '大理', importedCount: 7, days: [{ sortOrder: 0, items: [{ title: '古城', place: '古城', lat: 25.6, lng: 100.2 }] }] },
+    ])
+    expect(plan.importedCount).toBe(7)
+    const [travel] = mapRecommendRows([
+      { id: 6, slug: 'x', title: '旅行', location: '大理', days: [{ sortOrder: 0, itineraryItems: [{ title: '古城', location: { name: '古城', latitude: 25.6, longitude: 100.2 } }] }] },
+    ])
+    expect(travel.importedCount).toBeUndefined()
   })
 })

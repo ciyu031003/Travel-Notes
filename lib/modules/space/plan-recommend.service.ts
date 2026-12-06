@@ -64,6 +64,7 @@ export async function recommendPublicPlans(params: {
       title: true,
       destination: true,
       createdBy: true,
+      importedCount: true,
       days: {
         orderBy: { sortOrder: 'asc' },
         take: 15,

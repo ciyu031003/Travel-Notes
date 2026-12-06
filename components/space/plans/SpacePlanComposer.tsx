@@ -87,6 +87,10 @@ export function SpacePlanComposer({
   const [importedGroups, setImportedGroups] = useState<ReturnType<typeof groupImportByDay> | null>(null)
   /** 展开查看某条推荐行程的逐日安排（key = source-sourceId） */
   const [previewKey, setPreviewKey] = useState<string | null>(null)
+  /** 本次计划是从哪个公开计划导入的（创建成功后服务端给源计划 importedCount +1） */
+  const [importedFromPlanId, setImportedFromPlanId] = useState<number | null>(null)
+  /** 地图标记的「按天聚焦」（null = 全部） */
+  const [focusDay, setFocusDay] = useState<number | null>(null)
   const [spotPickerOpen, setSpotPickerOpen] = useState(false)
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
@@ -148,7 +152,16 @@ export function SpacePlanComposer({
 
   /** 一键导入推荐行程：填目的地/天数 + 把点位加进「地图标记」，之后用户随意改 */
   const importRecommended = (plan: RecommendedPlan) => {
-    const importedSpots = buildImportSpots(plan)
+    /**
+     * 目的地城市中心：导入时用它拦截「离城市 500km 以上」的异常坐标（0,0 / 脏数据）。
+     * 以前只是在地图上隐藏，列表里仍留着重导出的脏点位；现在源头就不加进来。
+     */
+    const destinationText = destination.trim() || plan.location || ''
+    const anchorPlace = destinationText ? resolvePlaceFromLocationText(destinationText) : null
+    const anchor = anchorPlace ? { lat: anchorPlace.lat, lng: anchorPlace.lng } : null
+    const rawSpots = buildImportSpots(plan)
+    const importedSpots = anchor ? buildImportSpots(plan, { anchor }) : rawSpots
+    const blockedFar = rawSpots.length - importedSpots.length
     /** 真正加入地图的点（已存在同坐标的跳过）——toast 必须报实际数量，不能报「推荐里有几个」 */
     const toAdd = importedSpots.filter(
       (spot) => !spots.some((item) => item.lat === spot.lat && item.lng === spot.lng),
@@ -165,7 +178,9 @@ export function SpacePlanComposer({
         })),
       ])
     }
-    const groups = groupImportByDay(plan)
+    const groups = groupImportByDay(plan, anchor ? { anchor } : {})
+    setImportedFromPlanId(plan.source === 'plan' ? plan.sourceId : null)
+    setFocusDay(null)
     setImportedGroups(groups.length > 0 ? groups : null)
     if (!destination.trim() && plan.location) setDestination(plan.location)
     if (!startDate || !endDate) {
@@ -174,13 +189,33 @@ export function SpacePlanComposer({
       if (!endDate) setEndDate(range.endDate)
     }
     if (!title.trim()) setTitle((plan.location || plan.title) + ' ' + plan.days + ' 天')
-    const skipped = Math.max(0, plan.itemCount - importedSpots.length)
+    const skipped = Math.max(0, plan.itemCount - rawSpots.length)
+    const notes: string[] = []
+    if (blockedFar > 0) notes.push(blockedFar + ' 个点位置异常已忽略')
+    if (skipped > 0) notes.push(skipped + ' 项只有文字、缺坐标')
     toast.success(
       '已导入「' + plan.title + '」的 ' + toAdd.length + ' 处地点' +
-        (skipped > 0 ? '（另有 ' + skipped + ' 项只有文字、缺坐标，未加入地图）' : '') +
+        (notes.length > 0 ? '（' + notes.join('；') + '）' : '') +
         '，可继续修改',
     )
   }
+
+  /** 导入行程的逐日分组 → 每个点属于第几天（key = 坐标）；用于地图「按天聚焦」 */
+  const spotDayMap = (() => {
+    const map = new Map<string, number>()
+    for (const group of importedGroups ?? []) {
+      for (const item of group.items) {
+        map.set(item.lat.toFixed(4) + ',' + item.lng.toFixed(4), group.dayIndex)
+      }
+    }
+    return map
+  })()
+  const importDays = (importedGroups ?? []).map((group) => group.dayIndex).sort((a, b) => a - b)
+  /** 地图上显示的点：按天聚焦时只显示那天的导入点；「全部」时显示所有标记 */
+  const visibleSpots =
+    focusDay == null
+      ? spots
+      : spots.filter((spot) => spotDayMap.get(spot.lat.toFixed(4) + ',' + spot.lng.toFixed(4)) === focusDay)
 
   const submit = async () => {
     const trimmedTitle = title.trim()
@@ -221,6 +256,8 @@ export function SpacePlanComposer({
       transportMode: planTransportModeOf(transportMode) ?? undefined,
       // 可见性：新建与编辑都写（公开后计划会进入同城推荐库）
       visibility,
+      // 来自公开计划的一键导入：服务端据此给源计划 importedCount +1（作者正反馈）
+      ...(importedFromPlanId != null ? { importedFromPlanId } : {}),
       ...(editing ? { status, planMeta: mergedMeta } : {}),
     }
     try {
@@ -434,8 +471,48 @@ export function SpacePlanComposer({
             </div>
             {spots.length > 0 && (
               <>
+                {importDays.length > 1 && (
+                  <div className="mt-2 flex flex-wrap gap-1.5" role="tablist" aria-label="按天查看地图">
+                    <button
+                      type="button"
+                      role="tab"
+                      aria-selected={focusDay == null}
+                      onClick={() => setFocusDay(null)}
+                      className={cn(
+                        'inline-flex h-7 items-center rounded-full px-2.5 text-[13px] font-medium',
+                        focusDay == null
+                          ? 'bg-[var(--m-accent-strong)] text-[var(--m-on-accent)]'
+                          : 'border border-[var(--m-line)] text-[var(--m-text)]',
+                      )}
+                    >
+                      全部
+                    </button>
+                    {importDays.map((dayIndex) => (
+                      <button
+                        key={dayIndex}
+                        type="button"
+                        role="tab"
+                        aria-selected={focusDay === dayIndex}
+                        data-testid={'plan-map-day-' + (dayIndex + 1)}
+                        onClick={() => setFocusDay(dayIndex)}
+                        className={cn(
+                          'inline-flex h-7 items-center rounded-full px-2.5 text-[13px] font-medium',
+                          focusDay === dayIndex
+                            ? 'bg-[var(--m-accent-strong)] text-[var(--m-on-accent)]'
+                            : 'border border-[var(--m-line)] text-[var(--m-text)]',
+                        )}
+                      >
+                        第 {dayIndex + 1} 天
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <div className="mt-2">
-                  <TripRouteMap places={spots} heightClass="h-[150px]" zoom={10} ariaLabel="计划标记地图" />
+                  <TripRouteMap
+                    places={visibleSpots}
+                    heightClass="h-[150px]"
+                    ariaLabel={focusDay == null ? '计划标记地图' : '计划标记地图：第 ' + (focusDay + 1) + ' 天'}
+                  />
                 </div>
                 <ul className="mt-2 flex flex-wrap gap-1.5">
                   {spots.map((spot, index) => (
@@ -518,6 +595,9 @@ export function SpacePlanComposer({
                           <p className="truncate text-[11px] text-[var(--m-muted)]">
                             {(plan.source === 'plan' ? '公开计划' : '旅行圈行程') + (plan.authorName ? ' · ' + plan.authorName : '')}
                             {' · ' + plan.days + ' 天 · ' + plan.itemCount + ' 处地点'}
+                            {plan.source === 'plan' && (plan.importedCount ?? 0) > 0
+                              ? ' · 被 ' + plan.importedCount + ' 人导入'
+                              : ''}
                           </p>
                         </div>
                         <span className="flex flex-none items-center gap-1.5">

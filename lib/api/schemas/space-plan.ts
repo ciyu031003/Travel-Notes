@@ -61,6 +61,8 @@ export const CreateSpacePlanSchema = z.object({
   note: z.string().max(5000, '备注最多 5000 个字符').nullable().optional(),
   status: PlanStatusSchema.optional(),
   visibility: PlanVisibilitySchema.optional(),
+  /** 来自「一键导入」的源计划 id（创建成功后给源计划 importedCount +1） */
+  importedFromPlanId: z.coerce.number().int().positive().optional().nullable(),
   tasks: PlanTasksSchema.optional(),
   // P1a 规划引擎输入：给了起止日期时服务端据此生成天/块骨架
   ...PlanEngineInputSchema,

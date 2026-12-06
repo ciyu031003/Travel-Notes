@@ -34,6 +34,8 @@ export interface PlanRecord {
   budget: number | null
   note: string | null
   status: PlanStatus
+  /** 被其他用户一键导入的次数（公开计划正反馈；老接口未返回时按 0） */
+  importedCount?: number
   /** 可见性：老计划接口未返回时按 SPACE 处理 */
   visibility?: PlanVisibility
   tasks: PlanTaskRow[]

@@ -43,6 +43,8 @@ export interface RecommendedPlan {
   authorName: string | null
   days: number
   itemCount: number
+  /** 被其他用户导入的次数（仅 plan 来源有值） */
+  importedCount?: number
   /** 排序分（调试/测试用） */
   score: number
   items: RecommendedPlanItem[]
@@ -69,8 +71,12 @@ export interface RecommendRow {
   }>
 }
 
+import { distanceKm } from '@/lib/map/fit-places'
+
 const MAX_ITEMS_PER_PLAN = 24
 const MAX_IMPORT_SPOTS = 12
+/** 导入时点位离目的地城市中心超过这个距离 → 视为异常坐标，不加入地图 */
+export const IMPORT_MAX_DISTANCE_KM = 500
 
 /** 行 → 推荐卡片（含启发式评分）；纯函数，便于单测 */
 export function mapRecommendRows(
@@ -137,13 +143,33 @@ export function mapRecommendRows(
 }
 
 /** 一键导入：把推荐行程的点位整理成地图标记（按名字+坐标去重，最多 12 处） */
-export function buildImportSpots(plan: Pick<RecommendedPlan, 'items'>): Array<{ name: string; lat: number; lng: number }> {
+export interface ImportAnchor {
+  lat: number
+  lng: number
+}
+
+/** 离目的地城市中心太远（>maxKm）视为异常坐标：导入时直接丢弃，而不是"导进来再隐藏" */
+export function isImportablePoint(
+  point: { lat: number; lng: number },
+  anchor: ImportAnchor | null | undefined,
+  maxKm = IMPORT_MAX_DISTANCE_KM,
+): boolean {
+  if (!anchor) return true
+  if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng)) return false
+  return distanceKm(point, anchor) <= maxKm
+}
+
+export function buildImportSpots(
+  plan: Pick<RecommendedPlan, 'items'>,
+  options: { anchor?: ImportAnchor | null; maxKm?: number } = {},
+): Array<{ name: string; lat: number; lng: number }> {
   const seen = new Set<string>()
   const spots: Array<{ name: string; lat: number; lng: number }> = []
   for (const item of plan.items) {
     const name = (item.place || item.title || '').trim()
     if (!name) continue
     if (item.lat == null || item.lng == null) continue
+    if (!isImportablePoint({ lat: item.lat, lng: item.lng }, options.anchor, options.maxKm)) continue
     const key = name + '@' + item.lat.toFixed(4) + ',' + item.lng.toFixed(4)
     if (seen.has(key)) continue
     seen.add(key)
@@ -166,6 +192,7 @@ export interface RecommendPlanRow {
   title: string
   destination: string | null
   createdBy?: string | null
+  importedCount?: number | null
   days: Array<{
     sortOrder: number
     title?: string | null
@@ -229,6 +256,7 @@ export function mapPlanRecommendRows(
       authorName: row.createdBy || null,
       days: dayCount,
       itemCount: items.length,
+      importedCount: typeof row.importedCount === 'number' ? row.importedCount : 0,
       score: locationHit * 20 - daysDelta * 6 + Math.min(items.length, 12),
       items,
     })
@@ -271,7 +299,10 @@ export function planItemKindOf(type: string | null | undefined): 'TRANSPORT' | '
 }
 
 /** 把推荐行程按天分组（导入时保留原计划的逐日结构） */
-export function groupImportByDay(plan: Pick<RecommendedPlan, 'items'>): Array<{
+export function groupImportByDay(
+  plan: Pick<RecommendedPlan, 'items'>,
+  options: { anchor?: ImportAnchor | null; maxKm?: number } = {},
+): Array<{
   dayIndex: number
   items: Array<{ name: string; lat: number; lng: number; kind: string; startAt?: string; endAt?: string }>
 }> {
@@ -280,6 +311,7 @@ export function groupImportByDay(plan: Pick<RecommendedPlan, 'items'>): Array<{
   for (const item of plan.items) {
     const name = (item.place || item.title || '').trim()
     if (!name || item.lat == null || item.lng == null) continue
+    if (!isImportablePoint({ lat: item.lat, lng: item.lng }, options.anchor, options.maxKm)) continue
     const key = name + '@' + item.lat.toFixed(4) + ',' + item.lng.toFixed(4)
     if (seen.has(key)) continue
     seen.add(key)

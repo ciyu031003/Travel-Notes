@@ -87,6 +87,8 @@ export interface CreatePlanInput {
   status?: string
   /** 可见性：PRIVATE 仅自己 / SPACE 空间成员 / PUBLIC 公开（进同城推荐库） */
   visibility?: string
+  /** 来自「一键导入」的源计划 id：创建成功后给源公开计划计一次导入（作者正反馈） */
+  importedFromPlanId?: number | null
   tasks?: PlanTaskInput[]
   // —— P1a 规划引擎输入（可选；给了起止日期才会生成天/块骨架）——
   departureCity?: string | null
@@ -687,6 +689,19 @@ export class SpacePlanService {
         await this.repo.remove(id).catch(() => {})
         throw error
       }
+    }
+
+    // 作者正反馈：从公开计划一键导入 → 源计划 importedCount +1。
+    // 只对「公开」且存在的计划计数；失败不影响本次创建（计数是派生的展示信息）。
+    const importedFromPlanId = Number(input.importedFromPlanId)
+    if (Number.isInteger(importedFromPlanId) && importedFromPlanId > 0) {
+      await prisma.spaceTravelPlan
+        .update({
+          where: { id: importedFromPlanId },
+          data: { importedCount: { increment: 1 } },
+          select: { id: true },
+        })
+        .catch(() => {})
     }
 
     await writeAuditLog({

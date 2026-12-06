@@ -47,6 +47,8 @@ export interface SpacePlanRecord {
   budget: number | null
   note: string | null
   status: SpacePlanStatus
+  /** 被其他用户一键导入的次数（公开计划正反馈） */
+  importedCount: number
   /** 可见性：PRIVATE 仅自己 / SPACE 空间成员 / PUBLIC 公开（进入同城计划推荐库） */
   visibility: PlanVisibility
   tasks: PlanTask[]
@@ -97,6 +99,7 @@ export interface UpdatePlanPatch {
   budget?: number | null
   note?: string | null
   status?: SpacePlanStatus
+  importedCount?: number
   visibility?: PlanVisibility
   tasks?: PlanTask[]
   convertedTravelId?: number | null
@@ -155,6 +158,7 @@ const PLAN_SELECT = {
   budget: true,
   note: true,
   status: true,
+  importedCount: true,
   visibility: true,
   tasks: true,
   planMeta: true,
@@ -202,6 +206,7 @@ function serialize(row: PlanRow, tasks: PlanTask[]): SpacePlanRecord {
     budget: typeof row.budget === 'number' ? row.budget : null,
     note: row.note ?? null,
     status: (row.status ?? 'PLANNING') as SpacePlanStatus,
+    importedCount: typeof row.importedCount === 'number' ? row.importedCount : 0,
     visibility: ((row.visibility ?? 'SPACE') as PlanVisibility),
     tasks,
     taskCount: tasks.length,
@@ -237,6 +242,7 @@ export function buildPlanUpdateData(patch: UpdatePlanPatch): Prisma.SpaceTravelP
   if (patch.note !== undefined) data.note = patch.note
   if (patch.status !== undefined) data.status = patch.status
   if (patch.visibility !== undefined) data.visibility = patch.visibility
+  if (patch.importedCount !== undefined) data.importedCount = patch.importedCount
   if (patch.tasks !== undefined) data.tasks = toJsonTasks(patch.tasks)
   if (patch.planMeta !== undefined) {
     data.planMeta = patch.planMeta == null ? Prisma.DbNull : (patch.planMeta as unknown as Prisma.InputJsonValue)

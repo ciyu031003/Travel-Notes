@@ -1048,6 +1048,8 @@ model SpaceTravelPlan {
   /// 规划引擎输入与元信息：{ departureCity, transportMode, pace, interests[], budgetSplit, engineVersion, generatedAt }
   /// 一次写入、不参与协同（协同只发生在天/块上）；适配器 jsonStrings=true，读出可能是字符串，需容错解析。
   planMeta          Json?
+  /// 被其他用户「一键导入」的次数（公开计划的作者正反馈；导入创建计划时 +1）
+  importedCount     Int             @default(0)
   /// 计划可见性：PRIVATE=仅自己 / SPACE=空间成员 / PUBLIC=公开（可被同城计划推荐到，见 plan-recommend）
   /// 默认 SPACE：老计划行为不变（空间内共享）。
   visibility        Visibility      @default(SPACE)

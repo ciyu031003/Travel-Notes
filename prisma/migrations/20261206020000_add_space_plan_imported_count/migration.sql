@@ -1,0 +1,1 @@
+ALTER TABLE `SpaceTravelPlan` ADD COLUMN `importedCount` INTEGER NOT NULL DEFAULT 0;
