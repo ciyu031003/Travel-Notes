@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.46：导入来源可追溯（计划显示「从 XX 导入」）；旅行圈行程也统计被导入次数。',
+    changelog: process.env.APP_CHANGELOG || '1.30.47：推荐排序改为集中权重（目的地/天数/丰富度/热度），被导入多的行程显示「热门」。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
