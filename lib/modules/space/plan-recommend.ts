@@ -56,6 +56,7 @@ export interface RecommendRow {
   title: string
   location: string | null
   owner?: { username?: string | null; nickname?: string | null } | null
+  importedCount?: number | null
   startDate?: Date | string | null
   endDate?: Date | string | null
   days: Array<{
@@ -134,6 +135,7 @@ export function mapRecommendRows(
       authorName: row.owner?.nickname || row.owner?.username || null,
       days: dayCount,
       itemCount: items.length,
+      importedCount: typeof row.importedCount === 'number' ? row.importedCount : 0,
       score,
       items,
     })

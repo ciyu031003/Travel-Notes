@@ -89,6 +89,10 @@ export interface CreatePlanInput {
   visibility?: string
   /** 来自「一键导入」的源计划 id：创建成功后给源公开计划计一次导入（作者正反馈） */
   importedFromPlanId?: number | null
+  /** 来自「一键导入」的旅行圈公开旅行 id：来源追溯 + 给旅行作者计数 */
+  importedFromTravelId?: number | null
+  /** 导入来源标题快照（展示用） */
+  importedFromTitle?: string | null
   tasks?: PlanTaskInput[]
   // —— P1a 规划引擎输入（可选；给了起止日期才会生成天/块骨架）——
   departureCity?: string | null
@@ -671,6 +675,12 @@ export class SpacePlanService {
       note,
       status: normalizeStatus(input.status),
       visibility: normalizePlanVisibility(input.visibility),
+      // 导入来源追溯（来源标题快照，展示用；机票/旅行圈导入都会带）
+      importedFromTravelId:
+        Number.isInteger(Number(input.importedFromTravelId)) && Number(input.importedFromTravelId) > 0
+          ? Number(input.importedFromTravelId)
+          : null,
+      importedFromTitle: input.importedFromTitle?.trim() ? input.importedFromTitle.trim().slice(0, 200) : null,
       tasks: normalizeTasks(input.tasks, actor.username),
       planMeta: itinerary ? buildPlanMeta(itinerary, input) : null,
       createdById: actor.userId ?? null,
@@ -698,6 +708,16 @@ export class SpacePlanService {
       await prisma.spaceTravelPlan
         .update({
           where: { id: importedFromPlanId },
+          data: { importedCount: { increment: 1 } },
+          select: { id: true },
+        })
+        .catch(() => {})
+    }
+    const importedFromTravelId = Number(input.importedFromTravelId)
+    if (Number.isInteger(importedFromTravelId) && importedFromTravelId > 0) {
+      await prisma.travel
+        .update({
+          where: { id: importedFromTravelId },
           data: { importedCount: { increment: 1 } },
           select: { id: true },
         })

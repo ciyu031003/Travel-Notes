@@ -31,6 +31,7 @@ export async function recommendPublicPlans(params: {
       startDate: true,
       endDate: true,
       owner: { select: { username: true, nickname: true } },
+      importedCount: true,
       days: {
         orderBy: { sortOrder: 'asc' },
         take: 15,

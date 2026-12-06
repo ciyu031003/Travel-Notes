@@ -398,7 +398,9 @@ function PlanDetailBody({
             // 公开计划会进「其他人这样玩」推荐库，这里给作者一个明确提示
             (plan.visibility === 'PUBLIC' ? ' · 公开' : plan.visibility === 'PRIVATE' ? ' · 仅自己' : '') +
             // 公开计划被导入的次数：给作者一个正反馈
-            (plan.visibility === 'PUBLIC' && (plan.importedCount ?? 0) > 0 ? ' · 被导入 ' + plan.importedCount + ' 次' : '')
+            (plan.visibility === 'PUBLIC' && (plan.importedCount ?? 0) > 0 ? ' · 被导入 ' + plan.importedCount + ' 次' : '') +
+            // 来源追溯：从别人公开的行程导入时，标出来源，方便回看
+            (plan.importedFromTitle ? ' · 从「' + plan.importedFromTitle + '」导入' : '')
           }
           subtitle={plan.destination ? plan.destination : undefined}
           back={spacePlansHref(spaceSlug)}

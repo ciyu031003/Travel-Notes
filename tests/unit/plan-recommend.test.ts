@@ -276,6 +276,21 @@ describe('被导入次数（importedCount）', () => {
     const [travel] = mapRecommendRows([
       { id: 6, slug: 'x', title: '旅行', location: '大理', days: [{ sortOrder: 0, itineraryItems: [{ title: '古城', location: { name: '古城', latitude: 25.6, longitude: 100.2 } }] }] },
     ])
-    expect(travel.importedCount).toBeUndefined()
+    expect(travel.importedCount).toBe(0)
+  })
+})
+describe('旅行来源的被导入次数', () => {
+  it('公开旅行的 importedCount 透出（旅行圈行程也能统计被导入）', () => {
+    const [travel] = mapRecommendRows([
+      {
+        id: 1,
+        slug: 'dali',
+        title: '大理的风与海',
+        location: '大理',
+        importedCount: 5,
+        days: [{ sortOrder: 0, itineraryItems: [{ title: '古城', location: { name: '古城', latitude: 25.6, longitude: 100.2 } }] }],
+      },
+    ])
+    expect(travel.importedCount).toBe(5)
   })
 })

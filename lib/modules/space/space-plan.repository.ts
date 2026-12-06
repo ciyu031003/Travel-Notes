@@ -49,6 +49,10 @@ export interface SpacePlanRecord {
   status: SpacePlanStatus
   /** 被其他用户一键导入的次数（公开计划正反馈） */
   importedCount: number
+  /** 从哪条旅行圈公开旅行导入（来源追溯） */
+  importedFromTravelId?: number | null
+  /** 导入来源标题快照 */
+  importedFromTitle?: string | null
   /** 可见性：PRIVATE 仅自己 / SPACE 空间成员 / PUBLIC 公开（进入同城计划推荐库） */
   visibility: PlanVisibility
   tasks: PlanTask[]
@@ -82,6 +86,9 @@ export interface CreatePlanInput {
   note: string | null
   status: SpacePlanStatus
   visibility?: PlanVisibility
+  /** 导入来源（来源追溯；null = 非导入） */
+  importedFromTravelId?: number | null
+  importedFromTitle?: string | null
   tasks: PlanTask[]
   /** 引擎输入与元信息（创建计划时由 plan-engine 生成；不传 = 不写） */
   planMeta?: PlanMeta | null
@@ -100,6 +107,8 @@ export interface UpdatePlanPatch {
   note?: string | null
   status?: SpacePlanStatus
   importedCount?: number
+  importedFromTravelId?: number | null
+  importedFromTitle?: string | null
   visibility?: PlanVisibility
   tasks?: PlanTask[]
   convertedTravelId?: number | null
@@ -159,6 +168,8 @@ const PLAN_SELECT = {
   note: true,
   status: true,
   importedCount: true,
+  importedFromTravelId: true,
+  importedFromTitle: true,
   visibility: true,
   tasks: true,
   planMeta: true,
@@ -207,6 +218,8 @@ function serialize(row: PlanRow, tasks: PlanTask[]): SpacePlanRecord {
     note: row.note ?? null,
     status: (row.status ?? 'PLANNING') as SpacePlanStatus,
     importedCount: typeof row.importedCount === 'number' ? row.importedCount : 0,
+    importedFromTravelId: typeof row.importedFromTravelId === 'number' ? row.importedFromTravelId : null,
+    importedFromTitle: row.importedFromTitle ?? null,
     visibility: ((row.visibility ?? 'SPACE') as PlanVisibility),
     tasks,
     taskCount: tasks.length,
@@ -269,6 +282,8 @@ export class PrismaSpacePlanRepository {
         note: input.note,
         status: input.status,
         visibility: input.visibility ?? 'SPACE',
+        importedFromTravelId: input.importedFromTravelId ?? null,
+        importedFromTitle: input.importedFromTitle ?? null,
         tasks: toJsonTasks(input.tasks),
         planMeta: input.planMeta == null ? undefined : (input.planMeta as unknown as Prisma.InputJsonValue),
         createdById: input.createdById,

@@ -89,6 +89,9 @@ export function SpacePlanComposer({
   const [previewKey, setPreviewKey] = useState<string | null>(null)
   /** 本次计划是从哪个公开计划导入的（创建成功后服务端给源计划 importedCount +1） */
   const [importedFromPlanId, setImportedFromPlanId] = useState<number | null>(null)
+  /** 来源若是「旅行圈公开旅行」，记下 id + 标题（来源追溯 + 旅行作者计数） */
+  const [importedFromTravelId, setImportedFromTravelId] = useState<number | null>(null)
+  const [importedFromTitle, setImportedFromTitle] = useState<string | null>(null)
   /** 地图标记的「按天聚焦」（null = 全部） */
   const [focusDay, setFocusDay] = useState<number | null>(null)
   const [spotPickerOpen, setSpotPickerOpen] = useState(false)
@@ -180,6 +183,8 @@ export function SpacePlanComposer({
     }
     const groups = groupImportByDay(plan, anchor ? { anchor } : {})
     setImportedFromPlanId(plan.source === 'plan' ? plan.sourceId : null)
+    setImportedFromTravelId(plan.source === 'travel' ? plan.sourceId : null)
+    setImportedFromTitle(plan.title)
     setFocusDay(null)
     setImportedGroups(groups.length > 0 ? groups : null)
     if (!destination.trim() && plan.location) setDestination(plan.location)
@@ -258,6 +263,8 @@ export function SpacePlanComposer({
       visibility,
       // 来自公开计划的一键导入：服务端据此给源计划 importedCount +1（作者正反馈）
       ...(importedFromPlanId != null ? { importedFromPlanId } : {}),
+      ...(importedFromTravelId != null ? { importedFromTravelId } : {}),
+      ...(importedFromTitle ? { importedFromTitle } : {}),
       ...(editing ? { status, planMeta: mergedMeta } : {}),
     }
     try {
@@ -595,9 +602,7 @@ export function SpacePlanComposer({
                           <p className="truncate text-[11px] text-[var(--m-muted)]">
                             {(plan.source === 'plan' ? '公开计划' : '旅行圈行程') + (plan.authorName ? ' · ' + plan.authorName : '')}
                             {' · ' + plan.days + ' 天 · ' + plan.itemCount + ' 处地点'}
-                            {plan.source === 'plan' && (plan.importedCount ?? 0) > 0
-                              ? ' · 被 ' + plan.importedCount + ' 人导入'
-                              : ''}
+                            {(plan.importedCount ?? 0) > 0 ? ' · 被 ' + plan.importedCount + ' 人导入' : ''}
                           </p>
                         </div>
                         <span className="flex flex-none items-center gap-1.5">

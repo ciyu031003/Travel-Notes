@@ -36,6 +36,8 @@ export interface PlanRecord {
   status: PlanStatus
   /** 被其他用户一键导入的次数（公开计划正反馈；老接口未返回时按 0） */
   importedCount?: number
+  /** 从哪条公开旅行/公开计划导入（来源追溯） */
+  importedFromTitle?: string | null
   /** 可见性：老计划接口未返回时按 SPACE 处理 */
   visibility?: PlanVisibility
   tasks: PlanTaskRow[]

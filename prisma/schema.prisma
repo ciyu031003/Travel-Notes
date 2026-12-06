@@ -488,6 +488,8 @@ model Travel {
   /// 用 JSON 而不是独立表：打卡口径是「一次旅行标记了哪些地方」，读多写少、不需要按地点反查。
   places       Json?
   /// 是否公开（公开后所有登录用户可见）
+  /// 被其他空间「一键导入」成旅行计划的次数（公开旅行作者正反馈）
+  importedCount Int         @default(0)
   isPublic     Boolean      @default(false)
   /// 旅行预算（人民币元）。与 `Expense` 流水配合算出「预算 vs 已花」。
   /// 可空：没填预算的旅行不显示进度，只显示已花合计。
@@ -1050,6 +1052,10 @@ model SpaceTravelPlan {
   planMeta          Json?
   /// 被其他用户「一键导入」的次数（公开计划的作者正反馈；导入创建计划时 +1）
   importedCount     Int             @default(0)
+  /// 从哪条「旅行圈公开旅行」导入（来源追溯；可空 = 非导入或来自计划）
+  importedFromTravelId Int?
+  /// 导入来源标题快照（列表/详情展示用，不随来源改名变化）
+  importedFromTitle String?         @db.VarChar(200)
   /// 计划可见性：PRIVATE=仅自己 / SPACE=空间成员 / PUBLIC=公开（可被同城计划推荐到，见 plan-recommend）
   /// 默认 SPACE：老计划行为不变（空间内共享）。
   visibility        Visibility      @default(SPACE)
