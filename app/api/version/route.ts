@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.47：推荐排序改为集中权重（目的地/天数/丰富度/热度），被导入多的行程显示「热门」。',
+    changelog: process.env.APP_CHANGELOG || '1.30.48：推荐加入预算接近度（填了预算优先推同档行程），卡片显示「约 ¥N」。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
