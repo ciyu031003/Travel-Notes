@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.45：多点地图支持按天聚焦；一键导入拦截 500km 外异常坐标；公开计划显示被导入次数。',
+    changelog: process.env.APP_CHANGELOG || '1.30.46：导入来源可追溯（计划显示「从 XX 导入」）；旅行圈行程也统计被导入次数。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
