@@ -34,6 +34,8 @@ import {
   type SpacePlanStatus,
   type UpdatePlanPatch,
 } from './space-plan.repository'
+// 导入时剪掉引擎占位块：与推荐「导入过滤」共用同一套判定
+import { isPlaceholderPlanItem } from './plan-recommend'
 import {
   prismaSpacePlanCollabRepository,
   dateToYmd,
@@ -698,6 +700,28 @@ export class SpacePlanService {
         // 补偿：骨架写失败就删掉刚建的计划行（天/块同事务，不会残留）
         await this.repo.remove(id).catch(() => {})
         throw error
+      }
+    }
+
+    /**
+     * 一键导入的行程：删掉规划引擎自动生成的「占位块」。
+     * 引擎会给没定细节的时段建「待定出发地 → 大理」「（酒店位置）」「（本地菜）」这类块，
+     * 导入的真实点位马上会被客户端补进来；留着占位块会让用户看到一堆要手动删的噪音。
+     * 只删占位块（与推荐「导入过滤」同一套判定），真实块不动；失败不影响创建。
+     */
+    const isImported = (Number(input.importedFromPlanId) > 0) || (Number(input.importedFromTravelId) > 0)
+    if (isImported && days.length > 0) {
+      try {
+        const skeletonItems = await prisma.spacePlanItem.findMany({
+          where: { dayId: { in: days.map((day) => day.id) } },
+          select: { id: true, title: true, place: true },
+        })
+        const placeholderIds = skeletonItems.filter((item) => isPlaceholderPlanItem(item)).map((item) => item.id)
+        if (placeholderIds.length > 0) {
+          await prisma.spacePlanItem.deleteMany({ where: { id: { in: placeholderIds } } })
+        }
+      } catch {
+        // 占位块清理失败不影响计划本身（用户可手动删）
       }
     }
 
