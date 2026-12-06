@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.30.48：推荐加入预算接近度（填了预算优先推同档行程），卡片显示「约 ¥N」。',
+    changelog: process.env.APP_CHANGELOG || '1.30.49：一键导入后自动清掉引擎占位块，新计划只保留导入的真实地点。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
