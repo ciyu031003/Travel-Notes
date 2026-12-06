@@ -17,7 +17,12 @@ export interface PlanRecommendState {
  * · 目的地 <2 字、编辑已有计划、或组件卸载时不请求；
  * · 失败一律空列表 + degraded，不挡创建计划。
  */
-export function usePlanRecommend(destination: string, enabled: boolean, days?: number | null): PlanRecommendState {
+export function usePlanRecommend(
+  destination: string,
+  enabled: boolean,
+  days?: number | null,
+  budget?: number | null,
+): PlanRecommendState {
   const [items, setItems] = useState<RecommendedPlan[]>([])
   const [loading, setLoading] = useState(false)
   const [degraded, setDegraded] = useState(false)
@@ -41,13 +46,14 @@ export function usePlanRecommend(destination: string, enabled: boolean, days?: n
       setReason('')
       return
     }
-    const signature = keyword + '|' + (days ?? '')
+    const signature = keyword + '|' + (days ?? '') + '|' + (budget ?? '')
     if (requestedRef.current === signature) return
     requestedRef.current = signature
     const timer = window.setTimeout(() => {
       setLoading(true)
       const params = new URLSearchParams({ destination: keyword })
       if (days && days > 0) params.set('days', String(days))
+      if (budget && budget > 0) params.set('budget', String(Math.round(budget)))
       void (async () => {
         try {
           const res = await fetch(apiUrl('/api/plans/recommend?' + params.toString()), { credentials: 'include' })
@@ -68,7 +74,7 @@ export function usePlanRecommend(destination: string, enabled: boolean, days?: n
       })()
     }, 500)
     return () => window.clearTimeout(timer)
-  }, [destination, enabled, days])
+  }, [destination, enabled, days, budget])
 
   return { items, loading, degraded, reason }
 }

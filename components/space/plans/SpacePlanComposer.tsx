@@ -610,6 +610,7 @@ export function SpacePlanComposer({
                           <p className="line-clamp-2 text-[11px] leading-[16px] text-[var(--m-muted)]">
                             {(plan.source === 'plan' ? '公开计划' : '旅行圈行程') + (plan.authorName ? ' · ' + plan.authorName : '')}
                             {' · ' + plan.days + ' 天 · ' + plan.itemCount + ' 处地点'}
+                            {plan.budget && plan.budget > 0 ? ' · 约 ¥' + Math.round(plan.budget).toLocaleString('zh-CN') : ''}
                             {(plan.importedCount ?? 0) > 0 ? ' · 被 ' + plan.importedCount + ' 人导入' : ''}
                           </p>
                         </div>

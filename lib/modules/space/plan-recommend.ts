@@ -45,6 +45,8 @@ export interface RecommendedPlan {
   itemCount: number
   /** 被其他用户导入的次数（仅 plan 来源有值） */
   importedCount?: number
+  /** 行程预算（元；来源没有预算时为 null） */
+  budget?: number | null
   /** 排序分（调试/测试用） */
   score: number
   items: RecommendedPlanItem[]
@@ -57,6 +59,7 @@ export interface RecommendRow {
   location: string | null
   owner?: { username?: string | null; nickname?: string | null } | null
   importedCount?: number | null
+  budget?: number | null
   startDate?: Date | string | null
   endDate?: Date | string | null
   days: Array<{
@@ -90,6 +93,8 @@ export const RECOMMEND_WEIGHTS = {
   /** 热度：被导入次数（封顶，避免老爆款长期霸榜） */
   popularity: 1,
   popularityCap: 8,
+  /** 预算接近度：用户填了预算时，行程预算越接近加分越多 */
+  budgetCloseness: 6,
 } as const
 
 /**
@@ -104,17 +109,34 @@ export function scoreRecommendedPlan(input: {
   daysDelta: number
   itemCount: number
   importedCount?: number
+  /** 用户预算（元） */
+  userBudget?: number | null
+  /** 行程预算（元） */
+  planBudget?: number | null
 }): number {
-  const { keywordHit, daysDelta, itemCount, importedCount = 0 } = input
+  const { keywordHit, daysDelta, itemCount, importedCount = 0, userBudget, planBudget } = input
   const popularity = Math.min(Math.max(0, importedCount), RECOMMEND_WEIGHTS.popularityCap) * RECOMMEND_WEIGHTS.popularity
   const daysScore = daysDelta === 0 ? RECOMMEND_WEIGHTS.daysExact : -daysDelta * RECOMMEND_WEIGHTS.daysDeltaPenalty
-  return (keywordHit ? RECOMMEND_WEIGHTS.keywordHit : 0) + daysScore + Math.min(itemCount, 12) + popularity
+  /** 预算接近度：相对差 0% → 满分；差 100%+ → 0 分。两边都有预算才算 */
+  let budgetScore = 0
+  if (typeof userBudget === 'number' && userBudget > 0 && typeof planBudget === 'number' && planBudget > 0) {
+    const relativeDiff = Math.abs(planBudget - userBudget) / userBudget
+    budgetScore = RECOMMEND_WEIGHTS.budgetCloseness * Math.max(0, 1 - Math.min(1, relativeDiff))
+  }
+  return (keywordHit ? RECOMMEND_WEIGHTS.keywordHit : 0) + daysScore + Math.min(itemCount, 12) + popularity + budgetScore
 }
 
 /** 行 → 推荐卡片（含启发式评分）；纯函数，便于单测 */
 export function mapRecommendRows(
   rows: readonly RecommendRow[],
-  options: { keyword?: string; days?: number | null; limit?: number; fallbackCenter?: { lat: number; lng: number } | null } = {},
+  options: {
+    keyword?: string
+    days?: number | null
+    limit?: number
+    fallbackCenter?: { lat: number; lng: number } | null
+    /** 用户预算：用于预算接近度加权 */
+    userBudget?: number | null
+  } = {},
 ): RecommendedPlan[] {
   const keyword = (options.keyword || '').trim()
   const limit = Math.max(1, Math.min(6, options.limit ?? 3))
@@ -160,6 +182,8 @@ export function mapRecommendRows(
       daysDelta,
       itemCount: items.length,
       importedCount: typeof row.importedCount === 'number' ? row.importedCount : 0,
+      userBudget: options.userBudget ?? null,
+      planBudget: typeof row.budget === 'number' ? row.budget : null,
     })
 
     plans.push({
@@ -173,6 +197,7 @@ export function mapRecommendRows(
       days: dayCount,
       itemCount: items.length,
       importedCount: typeof row.importedCount === 'number' ? row.importedCount : 0,
+      budget: typeof row.budget === 'number' ? row.budget : null,
       score,
       items,
     })
@@ -232,6 +257,7 @@ export interface RecommendPlanRow {
   destination: string | null
   createdBy?: string | null
   importedCount?: number | null
+  budget?: number | null
   days: Array<{
     sortOrder: number
     title?: string | null
@@ -250,7 +276,7 @@ export interface RecommendPlanRow {
 /** 空间计划 → 推荐卡片（与旅行来源同构，source='plan'） */
 export function mapPlanRecommendRows(
   rows: readonly RecommendPlanRow[],
-  options: { keyword?: string; days?: number | null; limit?: number } = {},
+  options: { keyword?: string; days?: number | null; limit?: number; userBudget?: number | null } = {},
 ): RecommendedPlan[] {
   const keyword = (options.keyword || '').trim()
   const limit = Math.max(1, Math.min(6, options.limit ?? 3))
@@ -296,11 +322,14 @@ export function mapPlanRecommendRows(
       days: dayCount,
       itemCount: items.length,
       importedCount: typeof row.importedCount === 'number' ? row.importedCount : 0,
+      budget: typeof row.budget === 'number' ? row.budget : null,
       score: scoreRecommendedPlan({
         keywordHit: Boolean(locationHit),
         daysDelta,
         itemCount: items.length,
         importedCount: typeof row.importedCount === 'number' ? row.importedCount : 0,
+        userBudget: options.userBudget ?? null,
+        planBudget: typeof row.budget === 'number' ? row.budget : null,
       }),
       items,
     })

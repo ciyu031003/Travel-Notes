@@ -31,12 +31,14 @@ export async function GET(request: Request) {
   const destination = (url.searchParams.get('destination') || '').trim()
   const daysRaw = Number(url.searchParams.get('days'))
   const days = Number.isFinite(daysRaw) && daysRaw > 0 && daysRaw <= 60 ? Math.round(daysRaw) : null
+  const budgetRaw = Number(url.searchParams.get('budget'))
+  const budget = Number.isFinite(budgetRaw) && budgetRaw > 0 && budgetRaw <= 10_000_000 ? budgetRaw : null
   if (destination.length < 2) {
     return NextResponse.json({ items: [], degraded: false, reason: '输入目的地后推荐' }, { headers: { 'Cache-Control': 'no-store' } })
   }
 
   try {
-    const items = await recommendPublicPlans({ destination, days, limit: 3, excludeUserId: user.id })
+    const items = await recommendPublicPlans({ destination, days, budget, limit: 3, excludeUserId: user.id })
     return NextResponse.json({ items, degraded: false }, { headers: { 'Cache-Control': 'no-store' } })
   } catch {
     return NextResponse.json({ items: [], degraded: true, reason: '推荐暂时不可用' }, { headers: { 'Cache-Control': 'no-store' } })

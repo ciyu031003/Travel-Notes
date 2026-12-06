@@ -10,6 +10,8 @@ export async function recommendPublicPlans(params: {
   days?: number | null
   limit?: number
   excludeUserId?: number | null
+  /** 用户预算（元）：用于「预算接近度」加权 */
+  budget?: number | null
 }): Promise<RecommendedPlan[]> {
   const keyword = params.destination.trim().slice(0, 40)
   if (keyword.length < 2) return []
@@ -32,6 +34,7 @@ export async function recommendPublicPlans(params: {
       endDate: true,
       owner: { select: { username: true, nickname: true } },
       importedCount: true,
+      budget: true,
       days: {
         orderBy: { sortOrder: 'asc' },
         take: 15,
@@ -66,6 +69,7 @@ export async function recommendPublicPlans(params: {
       destination: true,
       createdBy: true,
       importedCount: true,
+      budget: true,
       days: {
         orderBy: { sortOrder: 'asc' },
         take: 15,
@@ -89,11 +93,13 @@ export async function recommendPublicPlans(params: {
     // 刻意不给缺坐标的行程项塞「城市中心」：多个地点会叠成同一个点，导入后地图上只剩一个标记。
     // 只有真实坐标才进地图；纯文本项照常展示在推荐卡片的地点数里。
     fallbackCenter: null,
+    userBudget: params.budget ?? null,
   })
   const spacePlans = mapPlanRecommendRows(planRows as unknown as RecommendPlanRow[], {
     keyword,
     days: params.days ?? null,
     limit: 6,
+    userBudget: params.budget ?? null,
   })
   return [...travelPlans, ...spacePlans]
     .sort((a, b) => b.score - a.score || b.itemCount - a.itemCount)

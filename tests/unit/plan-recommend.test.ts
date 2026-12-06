@@ -330,3 +330,29 @@ describe('推荐排序权重', () => {
     expect(result[0].title).toBe('热门')
   })
 })
+describe('预算接近度加权', () => {
+  it('用户预算与行程预算接近时加分，差距大时不加分', () => {
+    const near = scoreRecommendedPlan({ keywordHit: false, daysDelta: 0, itemCount: 5, userBudget: 3000, planBudget: 3200 })
+    const far = scoreRecommendedPlan({ keywordHit: false, daysDelta: 0, itemCount: 5, userBudget: 3000, planBudget: 9000 })
+    const none = scoreRecommendedPlan({ keywordHit: false, daysDelta: 0, itemCount: 5 })
+    expect(near).toBeGreaterThan(far)
+    expect(far).toBe(none)
+    expect(near - none).toBeLessThanOrEqual(RECOMMEND_WEIGHTS.budgetCloseness)
+  })
+
+  it('只有一边有预算时不计预算分', () => {
+    const onlyUser = scoreRecommendedPlan({ keywordHit: false, daysDelta: 0, itemCount: 5, userBudget: 3000 })
+    const base = scoreRecommendedPlan({ keywordHit: false, daysDelta: 0, itemCount: 5 })
+    expect(onlyUser).toBe(base)
+  })
+
+  it('mapPlanRecommendRows：预算接近的行程排前，并透出 budget', () => {
+    const rows = [
+      { id: 1, title: '贵行程', destination: '大理', budget: 12000, days: [{ sortOrder: 0, items: [{ title: 'A', place: 'A', lat: 25.6, lng: 100.2 }] }] },
+      { id: 2, title: '合适行程', destination: '大理', budget: 3100, days: [{ sortOrder: 0, items: [{ title: 'B', place: 'B', lat: 25.6, lng: 100.2 }] }] },
+    ]
+    const result = mapPlanRecommendRows(rows, { keyword: '大理', limit: 2, userBudget: 3000 })
+    expect(result[0].title).toBe('合适行程')
+    expect(result[0].budget).toBe(3100)
+  })
+})
