@@ -17,7 +17,7 @@ read_env() {
 TRIP_CRON_SECRET="${TRIP_CRON_SECRET:-$(read_env TRIP_CRON_SECRET)}"
 TRIP_CRON_BASE_URL="${TRIP_CRON_BASE_URL:-$(read_env TRIP_CRON_BASE_URL)}"
 : "${TRIP_CRON_SECRET:?TRIP_CRON_SECRET 未配置}"
-SITE="${TRIP_CRON_BASE_URL:-https://travel-notes.yuanabd.cn}"
+SITE="${TRIP_CRON_BASE_URL:-http://127.0.0.1:3000}"
 
 curl -fsS -X POST \
   -H "x-trip-secret: ${TRIP_CRON_SECRET}" \
