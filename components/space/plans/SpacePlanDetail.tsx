@@ -425,7 +425,7 @@ function PlanDetailBody({
       <div className="m-gutter pt-2">
         <SpaceReveal>
           <PlanOverviewHero canEdit={canEdit} members={members} onEdit={() => setComposerOpen(true)} />
-          <PlanLifecycleBanner plan={plan} />
+          <PlanLifecycleBanner plan={plan} spaceSlug={spaceSlug} />
         </SpaceReveal>
 
         {days.length === 0 ? (
