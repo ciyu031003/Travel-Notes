@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/db'
 import { logger } from '@/lib/infrastructure/logger'
 import { toYmd, tripPhaseOf, ymdDiff, ymdInTimeZone } from './trip-phase'
-import { planTimezoneOf, runDueTripReminders, schedulePlanReminders } from './trip-reminder.service'
+import { planTimezoneOf, runDueTripReminders } from './trip-reminder.service'
 
 /**
  * 旅程生命周期推进（V3 P0）
