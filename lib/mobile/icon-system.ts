@@ -108,6 +108,11 @@ import {
   ArrowUp,
   ArrowDown,
   ArrowRight,
+  // 地图领域（P0）：控件按钮、地址编辑
+  Minus,
+  Maximize2,
+  LocateFixed,
+  Pencil,
   // 类型
   type LucideIcon,
 } from 'lucide-react'
@@ -451,4 +456,13 @@ export {
   ArrowUp,
   ArrowDown,
   ArrowRight,
+  // 地图领域（P0）
+  Minus,
+  Maximize2,
+  LocateFixed,
+  Pencil,
+  Mountain,
+  UtensilsCrossed,
+  BedDouble,
+  Landmark,
 }

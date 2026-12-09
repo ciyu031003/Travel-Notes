@@ -55,3 +55,44 @@ export function attractionMarkerContent(kind: AttractionMarkerKind, count = 1): 
 export function routeStrokeColor(accent?: string | null): string {
   return (accent && accent.trim()) || ROUTE_FALLBACK_COLOR
 }
+
+/** HTML 转义：标记内容会拼进 innerHTML，地点名来自用户输入，必须转义 */
+export function escapeMarkerText(value: string): string {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+}
+
+/**
+ * 编号停靠点（P0）：22px 圆点 + 地名标签。
+ * · 圆点锚点由 AmapView 设为 center，数字居中；
+ * · 标签带 data-marker-label，AmapView 在 moveend/zoomend 做像素级避让
+ *   （出界或互相重叠时只隐藏文字，点始终保留）；
+ * · 颜色取主题 token，暗色自动跟随。
+ */
+export function stopMarkerContent(index: number, label?: string, color?: string): string {
+  const text = (label || '').trim()
+  const circleColor = color && color.trim() ? color.trim() : 'var(--m-accent-strong,#c0395f)'
+  const labelHtml = text
+    ? '<div data-marker-label style="position:absolute;left:50%;top:26px;transform:translateX(-50%);' +
+      'max-width:132px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' +
+      'font:600 12px/16px -apple-system,BlinkMacSystemFont,\"PingFang SC\",\"Microsoft YaHei\",sans-serif;' +
+      'color:#2B1B22;text-shadow:0 0 2px #FFF,0 0 4px #FFF,0 1px 0 #FFF,1px 0 0 #FFF,-1px 0 0 #FFF,0 -1px 0 #FFF;' +
+      'pointer-events:none;opacity:1;transition:opacity .15s ease">' +
+      escapeMarkerText(text) +
+      '</div>'
+    : ''
+  return (
+    '<div style="position:relative;width:22px;height:22px">' +
+    '<div style="display:flex;align-items:center;justify-content:center;width:22px;height:22px;box-sizing:border-box;' +
+    'border-radius:50%;background:' + circleColor + ';color:var(--m-on-accent,#fff);' +
+    'border:2px solid var(--m-surface-solid,#fff);font:700 11px/1 system-ui;box-shadow:0 2px 6px rgba(0,0,0,.28)">' +
+    (index + 1) +
+    '</div>' +
+    labelHtml +
+    '</div>'
+  )
+}

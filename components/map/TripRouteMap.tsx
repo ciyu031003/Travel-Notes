@@ -1,11 +1,17 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useMapCapabilities } from '@/lib/map/use-map-capabilities'
 import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
 import { useOnlineStatus } from '@/lib/map/use-online-status'
+import { armMapRuntime, useMapRuntimeArmed } from '@/lib/map/use-map-runtime'
+import { Maximize2, X } from '@/lib/mobile/icon-system'
+import { Icon } from '@/components/mobile/Icon'
+import { useModalLayer } from '@/hooks/use-modal-layer'
 import type { MapMarker, PlaceRef } from '@/lib/map/types'
 import { fitViewportForPoints, zoomForFit } from '@/lib/map/fit-places'
+import { dayColor, formatDayKm } from '@/lib/map/map-palette'
 import AmapView from './AmapView'
 import TripOfflineMap from './TripOfflineMap'
 
@@ -19,6 +25,11 @@ import TripOfflineMap from './TripOfflineMap'
  *  · 无 Key / 离线 / kill switch → 项目自有的离线示意图（同样编号 + 连线，城市级）。
  *
  * 只接受已确认的 PlaceRef[]：坐标口径统一 GCJ-02；调用方负责把没有坐标的地点过滤掉。
+ *
+ * P0：
+ *  · 卡片内地图禁用拖动（150px 小图不抢页面滚动），点地图/右上角按钮进全屏；
+ *  · 编号点带地名（AmapView 按 zoom + 像素避让决定显示）；
+ *  · 全屏视图复用同一套点位/折线，带控件，方便看长路线。
  */
 export default function TripRouteMap({
   places,
@@ -31,6 +42,8 @@ export default function TripRouteMap({
   visited = [],
   celebrate = false,
   counts = [],
+  dayIndex = null,
+  distanceKm,
 }: {
   places: PlaceRef[]
   /** 真实驾车路线点（来自 /api/map/route）；为空则用点位直线连接 */
@@ -46,10 +59,23 @@ export default function TripRouteMap({
   celebrate?: boolean
   /** 每个点位的打卡次数（同地点多次去 → 旗旁 ×N） */
   counts?: number[]
+  /** 第几天（0 基）：给了就用天数色，并在图上显示 Day 距离胶囊 */
+  dayIndex?: number | null
+  /** 当天总距离（km）：显示在 Day 胶囊上 */
+  distanceKm?: number
 }) {
   const wrapRef = useRef<HTMLDivElement | null>(null)
+  const panelRef = useRef<HTMLDivElement | null>(null)
+  const [expanded, setExpanded] = useState(false)
+  const [mounted, setMounted] = useState(false)
   /** 容器像素尺寸：zoom 要按「真实可用像素」算，固定档位会让小卡片里只看到半个城 */
   const [box, setBox] = useState<{ w: number; h: number }>({ w: 330, h: 150 })
+  useModalLayer({ open: expanded, onClose: () => setExpanded(false), panelRef })
+
+  useEffect(() => {
+    setMounted(true)
+  }, [])
+
   useEffect(() => {
     const el = wrapRef.current
     if (!el) return
@@ -68,8 +94,8 @@ export default function TripRouteMap({
   const { capabilities } = useMapCapabilities()
   const { dark, liteMode } = useMapDisplayMode()
   const online = useOnlineStatus()
-
-
+  /** 按需加载：未启用前卡片显示离线示意图，点全屏按钮时才加载高德 */
+  const armed = useMapRuntimeArmed()
 
   /**
    * 稳健视野：先剔除离群点（坐标异常/导入脏数据），再按「正常点」算 center + zoom。
@@ -108,38 +134,128 @@ export default function TripRouteMap({
     if (latSpan <= 0 && lngSpan <= 0) return 13
     return zoomForFit(latSpan, lngSpan, box.w, box.h, view.center.lat)
   }, [view, box.w, box.h, zoom])
-  const showLive = capabilities.enabled && online && Boolean(center)
+  const showLive = capabilities.enabled && armed && online && Boolean(center)
+  /** 天数色（P1）：同一天的线、点、胶囊严格同色 */
+  const color = dayIndex == null ? undefined : dayColor(dayIndex, dark)
+  const dayKm = formatDayKm(distanceKm)
+  const estimated = !routePath || routePath.length < 2
+
+  /** 卡片态：禁拖；点地图默认进全屏（除非调用方自己消费 onMapClick） */
+  const handleCardClick = onMapClick ?? (() => setExpanded(true))
 
   return (
-    <div
-      ref={wrapRef}
-      className={'relative overflow-hidden rounded-[14px] border border-[var(--m-line)] ' + heightClass + ' ' + className}
-      data-testid="trip-route-map"
-    >
-      {showLive && center ? (
-        <AmapView
-          center={{ lat: center.lat, lng: center.lng }}
-          zoom={mapZoom}
-          markers={markers}
-          numbered
-          polyline={polyline}
-          autoFit={false}
-          dark={dark}
-          liteMode={liteMode}
-          onMapClick={onMapClick}
-          ariaLabel={ariaLabel}
-          className="h-full w-full"
-        />
-      ) : (
-        <TripOfflineMap places={displayPlaces} numbered showRoute focus visited={visited} celebrate={celebrate} counts={counts} />
-      )}
+    <>
+      <div
+        ref={wrapRef}
+        className={'relative overflow-hidden rounded-[14px] border border-[var(--m-line)] ' + heightClass + ' ' + className}
+        data-testid="trip-route-map"
+      >
+        {showLive && !expanded && center ? (
+          <AmapView
+            center={{ lat: center.lat, lng: center.lng }}
+            zoom={mapZoom}
+            markers={markers}
+            numbered
+            polyline={polyline}
+            autoFit={false}
+            drag={false}
+            markerColor={color}
+            routeColor={color}
+            routeDashed={estimated}
+            dark={dark}
+            liteMode={liteMode}
+            onMapClick={handleCardClick}
+            ariaLabel={ariaLabel}
+            className="h-full w-full"
+          />
+        ) : (
+          <TripOfflineMap places={displayPlaces} numbered showRoute focus visited={visited} celebrate={celebrate} counts={counts} />
+        )}
 
-      {places.length > 0 && (
-        <span className="pointer-events-none absolute bottom-2 right-2 rounded-full bg-[var(--m-surface-solid)]/90 px-2 py-0.5 text-[11px] font-medium text-[var(--m-muted)]">
-          {showLive ? '地图路线' : '离线路线示意图'}
-          {view && view.outliers.length > 0 ? ' · ' + view.outliers.length + ' 个点位置异常未显示' : ''}
-        </span>
+        {places.length > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              armMapRuntime()
+              setExpanded(true)
+            }}
+            aria-label="全屏查看路线"
+            className="absolute right-2 top-2 z-10 flex h-8 w-8 items-center justify-center rounded-full border border-[var(--m-line)] bg-[var(--m-surface-solid)]/95 text-[var(--m-muted)] shadow-[var(--m-shadow-sm)]"
+          >
+            <Icon icon={Maximize2} size="sm" />
+          </button>
+        )}
+
+        {places.length > 0 && (
+          <span className="pointer-events-none absolute bottom-2 right-2 rounded-full bg-[var(--m-surface-solid)]/90 px-2 py-0.5 text-[11px] font-medium text-[var(--m-muted)]">
+            {showLive ? '地图路线' : '离线路线示意图'}
+            {view && view.outliers.length > 0 ? ' · ' + view.outliers.length + ' 个点位置异常未显示' : ''}
+          </span>
+        )}
+      </div>
+
+      {mounted && expanded && createPortal(
+        <div
+          className="fixed inset-0 z-[140] overflow-hidden bg-[var(--m-bg)]"
+          role="dialog"
+          aria-modal="true"
+          aria-label={ariaLabel + '（全屏）'}
+          ref={panelRef}
+          tabIndex={-1}
+        >
+          <div className="absolute inset-0">
+            {showLive && center ? (
+              <AmapView
+                center={{ lat: center.lat, lng: center.lng }}
+                zoom={mapZoom}
+                markers={markers}
+                numbered
+                polyline={polyline}
+                drag
+                controls="full"
+                showLabels
+                markerColor={color}
+                routeColor={color}
+                routeDashed={estimated}
+                dark={dark}
+                liteMode={liteMode}
+                ariaLabel={ariaLabel}
+                className="h-full w-full"
+              />
+            ) : (
+              <TripOfflineMap
+                places={displayPlaces}
+                numbered
+                showRoute
+                focus
+                visited={visited}
+                celebrate={celebrate}
+                counts={counts}
+              />
+            )}
+          </div>
+
+          <header className="absolute inset-x-0 top-0 z-20 flex items-center gap-2 px-3 pb-2 pt-[calc(env(safe-area-inset-top)+10px)]">
+            <button
+              type="button"
+              onClick={() => setExpanded(false)}
+              aria-label="关闭全屏地图"
+              className="m-icon-btn shrink-0 bg-[var(--m-surface-solid)]/95 text-[var(--m-text)] shadow-[var(--m-shadow-sm)]"
+            >
+              <Icon icon={X} size="sm" />
+            </button>
+            <div className="min-w-0 flex-1 rounded-[14px] bg-[var(--m-surface-solid)]/95 px-3 py-1.5 shadow-[var(--m-shadow-sm)] backdrop-blur">
+              <p className="truncate text-[13px] font-semibold text-[var(--m-text)]">{places.length} 处地点</p>
+              <p className="truncate text-[11px] leading-[15px] text-[var(--m-muted)]">
+                {dayIndex != null ? 'D' + (dayIndex + 1) + (dayKm ? ' · ' + dayKm : '') + ' · ' : ''}
+                {visited.length > 0 ? '已打卡 ' + visited.length + ' 处 · ' : ''}
+                {showLive ? '可拖动查看 · 点标记看详情' : '离线路线示意图'}
+              </p>
+            </div>
+          </header>
+        </div>,
+        document.body,
       )}
-    </div>
+    </>
   )
 }

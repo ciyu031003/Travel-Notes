@@ -75,8 +75,8 @@ export default function PlanRoutePreview() {
       <p className="mt-1 text-[13px] leading-[18px] text-[var(--m-muted)]">
         上：有落库坐标（地图选点）；下：只有地点文本（按本地城市表兜底）。
       </p>
-      <PlanRoutePanel items={[...WITH_COORDS, ...extra]} canEdit onAddPlace={() => setPickerOpen(true)} />
-      <PlanRoutePanel items={TEXT_ONLY} canEdit={false} onAddPlace={() => undefined} />
+      <PlanRoutePanel items={[...WITH_COORDS, ...extra]} canEdit onAddPlace={() => setPickerOpen(true)} dayIndex={0} />
+      <PlanRoutePanel items={TEXT_ONLY} canEdit={false} onAddPlace={() => undefined} dayIndex={1} />
 
       {/* 城市景点：选城后地图切到城市范围，5A 金色徽章 / 游乐园过山车 / 其他景点小点 */}
       <section className="plan-route-panel mt-4" aria-label="城市景点演示">

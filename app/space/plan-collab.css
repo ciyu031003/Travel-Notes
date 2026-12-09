@@ -1929,6 +1929,8 @@ body.is-plan-dragging {
   font-size: 13px;
   font-weight: 600;
   color: var(--ui-social-text);
+  flex: none;
+  white-space: nowrap;
 }
 .plan-route-meta {
   font-size: 11px;

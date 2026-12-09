@@ -5,11 +5,13 @@ import AmapView from './AmapView'
 import TripOfflineMap from './TripOfflineMap'
 import { useMapCapabilities } from '@/lib/map/use-map-capabilities'
 import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
+import { useOnlineStatus } from '@/lib/map/use-online-status'
+import { armMapRuntime, useMapRuntimeArmed } from '@/lib/map/use-map-runtime'
 import { useCityHighlights } from '@/lib/map/use-city-highlights'
 import { useCityDistrictBounds } from '@/lib/map/use-city-district-bounds'
 import { boundsCenter } from '@/lib/map/city-district'
 import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
-import { clusterAttractions, zoomForBounds, type Attraction, type CityHighlights } from '@/lib/map/city-highlights'
+import { clusterAttractions, zoomForBounds, type Attraction } from '@/lib/map/city-highlights'
 import { AMAP_OFFICIAL_ICON } from '@/lib/map/route-style'
 import type { MapMarker, PlaceRef } from '@/lib/map/types'
 
@@ -44,6 +46,9 @@ export default function CityHighlightsMap({
 }) {
   const { capabilities } = useMapCapabilities()
   const { dark, liteMode } = useMapDisplayMode()
+  const online = useOnlineStatus()
+  /** 按需加载：未启用前显示离线示意图，用户点「加载实时地图」才注入 SDK */
+  const armed = useMapRuntimeArmed()
   const { data, loading, degraded } = useCityHighlights(city)
 
   const center = useMemo<PlaceRef | null>(() => {
@@ -90,7 +95,7 @@ export default function CityHighlightsMap({
     return [...list.filter((item) => item.category === 'five-a'), ...list.filter((item) => item.category === 'theme-park')].slice(0, 6)
   }, [data])
 
-  const live = capabilities.enabled && Boolean(center)
+  const live = capabilities.enabled && armed && online && Boolean(center)
   /** 真实行政区边界（DistrictSearch）：拿到就用它适配范围，拿不到退回景点包围盒/固定档位 */
   const districtBounds = useCityDistrictBounds(city, live)
   const mapBounds = districtBounds ?? data?.bounds ?? null
@@ -120,6 +125,15 @@ export default function CityHighlightsMap({
           <>
             <TripOfflineMap places={center ? [center] : []} focus />
             {markers.length > 0 && <OfflineAttractionRing markers={markers} />}
+            {capabilities.enabled && online && !armed && center && (
+              <button
+                type="button"
+                onClick={() => armMapRuntime()}
+                className="absolute inset-x-0 bottom-2 mx-auto w-fit rounded-full bg-[var(--m-surface-solid)]/95 px-3 py-1.5 text-[12px] font-semibold text-[var(--m-accent-strong)] shadow-[var(--m-shadow-sm)]"
+              >
+                加载实时地图
+              </button>
+            )}
           </>
         )}
 

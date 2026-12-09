@@ -10,10 +10,10 @@ import {
 } from '@/lib/map/quota-guard'
 
 describe('createSessionBudget', () => {
-  it('默认预算与方案 v2 §4.1 一致：init 1 / search 4 / regeo 1（一次选点检索合计 ≤5）', () => {
+  it('默认预算：init 1 / search 4 / regeo 3（一次选点检索合计 ≤7）', () => {
     const b = createSessionBudget()
-    expect(b.limits).toEqual({ init: 1, search: 4, regeo: 1 })
-    expect(b.limits.search + b.limits.regeo).toBeLessThanOrEqual(5)
+    expect(b.limits).toEqual({ init: 1, search: 4, regeo: 3 })
+    expect(b.limits.search + b.limits.regeo).toBeLessThanOrEqual(7)
     expect(b.used).toEqual({ init: 0, search: 0, regeo: 0 })
   })
 

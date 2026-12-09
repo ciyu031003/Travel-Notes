@@ -17,6 +17,12 @@
  *    生产若改用高德「代理服务器转发」模式，则不要配 env，改由 /api/map/* 代理承担检索签名。
  */
 
+/** 高德 Pixel（lngLatToContainer 返回值；只声明 getX/getY） */
+export interface AmapPixel {
+  getX(): number
+  getY(): number
+}
+
 /** 高德 Map 实例的最小可用接口（只声明本项目用到的能力，避免引入 @types 依赖） */
 export interface AmapMapLike {
   add(overlay: unknown): void
@@ -25,7 +31,18 @@ export interface AmapMapLike {
   resize(): void
   setZoomAndCenter(zoom: number, center: [number, number]): void
   setCenter(center: [number, number]): void
+  /** 指定显示范围（中国全境一次入画；resize 后重算） */
+  setBounds(bounds: [[number, number], [number, number]], immediately?: boolean, avoid?: number[]): void
+  /** 2.0 正式方法：切换 POI/道路/建筑等底图元素 */
+  setFeatures(features: string[]): void
+  getZoom(): number
+  setZoom(zoom: number): void
+  /** 当前中心（LngLat；兼容 properties 与 getLat/getLng 两种形态） */
+  getCenter(): unknown
+  /** 经纬度 → 容器像素坐标（卡片层投影的唯一来源） */
+  lngLatToContainer(lnglat: [number, number]): AmapPixel
   on(event: string, handler: (...args: unknown[]) => void): void
+  off(event: string, handler: (...args: unknown[]) => void): void
   /** 把全部 overlay 收进视野（多点路线时用）；老版本可能没有 */
   setFitView?(overlays?: unknown[], immediately?: boolean, avoid?: number[], maxZoom?: number): void
   /** 2.0 支持；老版本可能没有，调用处用可选链兜底 */

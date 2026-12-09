@@ -16,9 +16,16 @@ window.AMap = {
     constructor(el) { window.__amapInitCount += 1; this.el = el }
     add() {} remove() {} destroy() {} resize() {} setCenter() {}
     setMapStyle() {} setStatus() {} setZoomAndCenter() {}
+    setFeatures() {} setFitView() {} setZoom() {}
+    getZoom() { return 11 }
+    getCenter() { return { lat: 25.6, lng: 100.2 } }
+    lngLatToContainer() { return { getX: () => 180, getY: () => 300 } }
     on(event, cb) {
       if (event === 'complete') setTimeout(cb, 20)
       if (event === 'click') window.__amapClick = (lat, lng) => cb({ lnglat: { lat, lng } })
+      if (event === 'dragend') window.__amapDragEnd = () => cb()
+      if (event === 'zoomend') window.__amapZoomEnd = () => cb()
+      if (event === 'moveend') window.__amapMoveEnd = () => cb()
     }
   },
   Marker: class {

@@ -20,7 +20,12 @@ window.AMap = {
     }
     add() {} remove() {} destroy() {} resize() {}
     setZoomAndCenter(z, c) { window.__amapCenter = c; }
+    getCenter() { return { lat: 25.6, lng: 100.2 }; }
+    getZoom() { return 11; }
+    setZoom() {}
     setCenter() {}
+    setFeatures() {}
+    setFitView() {}
     setMapStyle(style) { window.__amapStyle = style; }
     setStatus(status) { window.__amapStatus = status; }
     on(event, cb) { if (event === 'complete') setTimeout(cb, 0); }
@@ -74,12 +79,21 @@ test.describe('地图卡启用（假 SDK，不触网）', () => {
   test('懒加载只初始化一次，marker 与读屏等价物正确', async ({ page }) => {
     await stubFlags(page, { enabled: true, searchEnabled: true, regeoEnabled: true })
     await stubAmapScript(page)
+    const amapRequests: string[] = []
+    page.on('request', (request) => {
+      if (request.url().includes('webapi.amap.com')) amapRequests.push(request.url())
+    })
     await page.goto('/dev/ui/trip-map-card')
 
     const cards = page.locator('section[aria-label*="地图"]')
     await expect(cards).toHaveCount(2)
-    // 第一张卡可见后初始化第一张地图（页面把第二张卡放在 1200px 之外，确保懒加载可观测）
+    // 按需加载：卡片进入视口也不拉 SDK，必须用户点「加载实时地图」
     await cards.first().scrollIntoViewIfNeeded()
+    await page.waitForTimeout(400)
+    expect(amapRequests).toHaveLength(0)
+    await cards.first().getByRole('button', { name: '加载实时地图' }).click()
+    await expect.poll(() => amapRequests.length).toBeGreaterThan(0)
+    // 第一张卡初始化第一张地图（页面把第二张卡放在 1200px 之外，确保懒加载可观测）
     await expect.poll(() => page.evaluate(() => (window as unknown as { __amapInitCount?: number }).__amapInitCount || 0)).toBe(1)
 
     // 第二张卡滚进视口后才初始化第二张地图
@@ -107,6 +121,7 @@ test.describe('地图卡启用（假 SDK，不触网）', () => {
     await page.goto('/dev/ui/trip-map-card')
     const cards = page.locator('section[aria-label*="地图"]')
     await cards.first().scrollIntoViewIfNeeded()
+    await cards.first().getByRole('button', { name: '加载实时地图' }).click()
     await expect.poll(() => page.evaluate(() => (window as unknown as { __amapInitCount?: number }).__amapInitCount || 0)).toBe(1)
 
     // tab 切换 = 卸载：先卸载，再挂回来 —— 验收口径是「每个挂载点只初始化 1 次」
@@ -147,6 +162,7 @@ test.describe('地图卡启用（假 SDK，不触网）', () => {
     await page.goto('/dev/ui/trip-map-card')
     const card = page.locator('section[aria-label*="地图"]').first()
     await card.scrollIntoViewIfNeeded()
+    await card.getByRole('button', { name: '加载实时地图' }).click()
     await expect(card.getByText('实时地图')).toBeVisible()
     // 暗色跟随：切换 html.dark 后应调用 setMapStyle('amap://styles/dark')
     await page.evaluate(() => document.documentElement.classList.add('dark'))
@@ -166,6 +182,7 @@ test.describe('地图卡启用（假 SDK，不触网）', () => {
     await page.goto('/dev/ui/trip-map-card')
     const card = page.locator('section[aria-label*="地图"]').first()
     await card.scrollIntoViewIfNeeded()
+    await card.getByRole('button', { name: '加载实时地图' }).click()
     // 超时前显示「地图加载中」，不是「实时地图」
     await expect(card.getByText('地图加载中')).toBeVisible()
     // 8s 超时后降级到离线示意图 + 原因文案
@@ -179,6 +196,8 @@ test.describe('地图卡启用（假 SDK，不触网）', () => {
     await page.goto('/dev/ui/trip-map-card')
     const first = page.locator('section[aria-label*="地图"]').first()
     await first.scrollIntoViewIfNeeded()
+    await first.getByRole('button', { name: '加载实时地图' }).click()
+    await expect(first.locator('[data-amap-ready="1"]')).toBeVisible()
     const touchAction = await first.locator('[role="img"]').first().evaluate((el) => getComputedStyle(el).touchAction)
     expect(touchAction).toBe('none')
   })

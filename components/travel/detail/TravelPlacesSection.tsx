@@ -7,6 +7,7 @@ import PlacePickerSheet from '@/components/map/PlacePickerSheet'
 import TripRouteMap from '@/components/map/TripRouteMap'
 import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
 import { formatLeg, routeLegs } from '@/lib/map/route-metrics'
+import { useDrivingRoute } from '@/lib/map/use-driving-route'
 import type { PlaceRef } from '@/lib/map/types'
 import type { CheckinItem } from '@/lib/travel/checkins'
 import { apiUrl } from '@/lib/api-base'
@@ -147,6 +148,17 @@ export default function TravelPlacesSection({
   const repeated = checks.filter((check) => check.count > 1).length
   /** 本趟相邻打卡点的距离/预估耗时（与计划路线同一套估算口径，纯展示） */
   const legs = useMemo(() => routeLegs(placeRefs), [placeRefs])
+  /**
+   * 真实驾车路线（P0）：打卡地图不再画直线。
+   * 点太多（>8）时不请求，避免一次视图打出十几条 /api/map/route；
+   * 拿不到就回退直线 + 估算，和之前一致。
+   */
+  const driving = useDrivingRoute(placeRefs, placeRefs.length >= 2 && placeRefs.length <= 8)
+  const routePath = useMemo(() => {
+    const list = driving.legs
+    if (!list || list.length === 0 || list.some((leg) => !leg || leg.path.length < 2)) return undefined
+    return list.flatMap((leg) => (leg ? leg.path : []))
+  }, [driving.legs])
 
   return (
     <section className="m-card p-4">
@@ -171,6 +183,7 @@ export default function TravelPlacesSection({
         <div className="mt-2.5">
           <TripRouteMap
             places={placeRefs}
+            routePath={routePath}
             heightClass="h-[150px]"
             zoom={9}
             ariaLabel="本趟旅行的打卡地图"

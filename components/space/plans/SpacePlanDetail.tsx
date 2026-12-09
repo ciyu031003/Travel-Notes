@@ -525,7 +525,12 @@ function PlanDetailBody({
                       </div>
                     </div>
 
-                    <PlanRoutePanel items={items} canEdit={canEdit} onAddPlace={() => setRoutePickerOpen(true)} />
+                    <PlanRoutePanel
+                      items={items}
+                      canEdit={canEdit}
+                      onAddPlace={() => setRoutePickerOpen(true)}
+                      dayIndex={activeIndex >= 0 ? activeIndex : null}
+                    />
 
                     <PlanDayTimeline
                       items={items}

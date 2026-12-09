@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { MapPin, Search, Sparkles, X } from '@/lib/mobile/icon-system'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { BedDouble, Clock, Landmark, MapPin, Mountain, Pencil, Search, Sparkles, UtensilsCrossed, X } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
 import { useModalLayer } from '@/hooks/use-modal-layer'
 import { getAllCities } from '@/data/cities'
@@ -13,8 +13,9 @@ import { useCityHighlights } from '@/lib/map/use-city-highlights'
 import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
 import { clusterAttractions, zoomForBounds } from '@/lib/map/city-highlights'
 import { useCityDistrictBounds } from '@/lib/map/use-city-district-bounds'
+import { armMapRuntime } from '@/lib/map/use-map-runtime'
 import { boundsCenter } from '@/lib/map/city-district'
-import AmapView from './AmapView'
+import AmapView, { type AmapViewHandle } from './AmapView'
 import TripOfflineMap from './TripOfflineMap'
 import type { MapMarker, PlaceRef } from '@/lib/map/types'
 
@@ -36,6 +37,8 @@ interface RemotePlace {
   city?: string
   district?: string
   distance?: number
+  /** 高德 POI 类型（编码或中文串），用于结果行分类图标 */
+  type?: string
 }
 
 /** 本地城市 → PlaceRef（0 配额、离线可用） */
@@ -66,6 +69,128 @@ function resolveCityFocus(text: string): PlaceRef | null {
     all.find((city) => q.includes(city.name))
   if (!hit) return null
   return { name: hit.name, lat: hit.lat, lng: hit.lng, coordSys: 'gcj02', source: 'city', city: hit.name }
+}
+
+/** 距离文案：接口给的是米（周边搜索才有） */
+function formatMeters(meters?: number): string {
+  if (typeof meters !== 'number' || !Number.isFinite(meters) || meters <= 0) return ''
+  if (meters < 1000) return Math.round(meters) + 'm'
+  return (meters / 1000).toFixed(1) + 'km'
+}
+
+/** 检索结果分类：高德 type 既可能是编码（11xxxx），也可能是中文串 */
+function categoryOf(type?: string) {
+  const raw = (type || '').toLowerCase()
+  if (raw.startsWith('05') || raw.includes('餐饮') || raw.includes('美食')) return { icon: UtensilsCrossed, label: '餐饮' }
+  if (raw.startsWith('10') || raw.includes('住宿') || raw.includes('酒店')) return { icon: BedDouble, label: '住宿' }
+  if (raw.startsWith('11') || raw.includes('景点') || raw.includes('风景')) return { icon: Mountain, label: '景点' }
+  if (raw.startsWith('14') || raw.includes('文化') || raw.includes('博物馆')) return { icon: Landmark, label: '文化' }
+  return { icon: MapPin, label: '地点' }
+}
+
+/** 命中关键词高亮（不用 dangerouslySetInnerHTML） */
+function Highlighted({ text, query }: { text: string; query: string }) {
+  const keyword = query.trim()
+  if (!keyword) return <>{text}</>
+  const index = text.toLowerCase().indexOf(keyword.toLowerCase())
+  if (index < 0) return <>{text}</>
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark className="bg-transparent font-semibold text-[var(--m-accent-strong)]">
+        {text.slice(index, index + keyword.length)}
+      </mark>
+      {text.slice(index + keyword.length)}
+    </>
+  )
+}
+
+/** 检索结果行：分类图标 + 名称命中高亮 + 地址/距离 */
+function ResultRow({
+  item,
+  query,
+  onPick,
+}: {
+  item: RemotePlace
+  query: string
+  onPick: (item: RemotePlace) => void
+}) {
+  const category = categoryOf(item.type)
+  const distance = formatMeters(item.distance)
+  return (
+    <button type="button" onClick={() => onPick(item)} className="flex min-h-11 w-full items-center gap-2.5 px-1 py-2 text-left">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--m-surface-2)] text-[var(--m-muted)]">
+        <Icon icon={category.icon} size="sm" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] text-[var(--m-text)]">
+          <Highlighted text={item.name} query={query} />
+        </span>
+        <span className="block truncate text-[12px] leading-[16px] text-[var(--m-faint)]">
+          {[category.label, item.address].filter(Boolean).join(' · ')}
+        </span>
+      </span>
+      {distance && <span className="shrink-0 text-[12px] text-[var(--m-muted)]">{distance}</span>}
+    </button>
+  )
+}
+
+/** 最近使用（本机自己的选择，不是高德服务数据；只存展示必需字段） */
+const RECENTS_KEY = 'tn:map:recents:v1'
+const RECENTS_LIMIT = 6
+
+function readRecents(): PlaceRef[] {
+  if (typeof window === 'undefined') return []
+  try {
+    const raw = window.localStorage.getItem(RECENTS_KEY)
+    if (!raw) return []
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter((item): item is PlaceRef => {
+        const value = item as Partial<PlaceRef> | null
+        return Boolean(
+          value &&
+            typeof value.name === 'string' &&
+            value.name.trim() &&
+            typeof value.lat === 'number' &&
+            Number.isFinite(value.lat) &&
+            typeof value.lng === 'number' &&
+            Number.isFinite(value.lng),
+        )
+      })
+      .map((item) => ({
+        ...item,
+        coordSys: 'gcj02' as const,
+        source: (item.source as PlaceRef['source']) || 'manual',
+      }))
+      .slice(0, RECENTS_LIMIT)
+  } catch {
+    return []
+  }
+}
+
+function rememberPlace(place: PlaceRef): PlaceRef[] {
+  const next = [
+    place,
+    ...readRecents().filter(
+      (item) =>
+        !(item.name === place.name && Math.abs(item.lat - place.lat) < 1e-5 && Math.abs(item.lng - place.lng) < 1e-5),
+    ),
+  ].slice(0, RECENTS_LIMIT)
+  if (typeof window !== 'undefined') {
+    try {
+      window.localStorage.setItem(RECENTS_KEY, JSON.stringify(next))
+    } catch {
+      // 存储不可用不影响选点
+    }
+  }
+  return next
+}
+
+/** 同坐标判断（5 位小数，约 1m） */
+function isSamePoint(a: { lat: number; lng: number } | null, b: { lat: number; lng: number }): boolean {
+  return Boolean(a && Math.abs(a.lat - b.lat) < 1e-5 && Math.abs(a.lng - b.lng) < 1e-5)
 }
 
 /**
@@ -109,10 +234,29 @@ export default function PlacePickerSheet({
   /** 地图当前对准的城市（输入命中本地城市时自动移动，0 配额） */
   const [focus, setFocus] = useState<PlaceRef | null>(null)
   /** 用户在地图上点选的位置（未确认前不关闭抽屉） */
-  const [pickedPoint, setPickedPoint] = useState<{ lat: number; lng: number; address?: string } | null>(null)
+  const [pickedPoint, setPickedPoint] = useState<{ lat: number; lng: number; address?: string; name?: string } | null>(null)
+  /** 落点方式：center=拖动/点按地图；marker=点了自绘景点徽章；poi=点了高德原生 POI 热点 */
+  const [pickedVia, setPickedVia] = useState<'center' | 'marker' | 'poi' | null>(null)
+  /** 已选地址可编辑（逆地理只有 3 次预算，取不到地址时不能是死路） */
+  const [editingAddress, setEditingAddress] = useState(false)
+  const [addressDraft, setAddressDraft] = useState('')
   const [regeoLoading, setRegeoLoading] = useState(false)
+  const mapRef = useRef<AmapViewHandle | null>(null)
+  const searchInputRef = useRef<HTMLInputElement | null>(null)
+  const regeoSeqRef = useRef(0)
+  const regeoAbortRef = useRef<AbortController | null>(null)
+  /** 会话内坐标→地址去重（不落盘；相同坐标不重复扣逆地理预算） */
+  const regeoCacheRef = useRef<Map<string, string>>(new Map())
+  const editingRef = useRef(false)
+  const pickedViaRef = useRef<'center' | 'marker' | 'poi' | null>(null)
+  const markerGuardRef = useRef(0)
   /** 附近景点推荐（P2.5）：仅会话内存，按城市名去重，不落盘 */
   const [nearby, setNearby] = useState<{ cityName: string; items: RemotePlace[] } | null>(null)
+  /** 「搜索此区域」的结果（P1）：只在内存里，切点/关闭即清 */
+  const [areaItems, setAreaItems] = useState<RemotePlace[] | null>(null)
+  const [areaLoading, setAreaLoading] = useState(false)
+  /** 最近使用（本机选择，最多 6 条） */
+  const [recents, setRecents] = useState<PlaceRef[]>([])
   const nearbyCacheRef = useRef<Map<string, RemotePlace[]>>(new Map())
 
   useEffect(() => {
@@ -120,16 +264,47 @@ export default function PlacePickerSheet({
     setMonthlySearch(readMonthlyUsage('search'))
   }, [open])
 
+  editingRef.current = editingAddress
+  pickedViaRef.current = pickedVia
+  /**
+   * 打开后把焦点交给搜索框（useModalLayer 默认会 focus 面板里第一个可聚焦元素 = 关闭键，
+   * 那会让用户先看到一圈焦点框、还要多点一下才能输入）。
+   */
+  useEffect(() => {
+    if (!open) return
+    const frame = window.requestAnimationFrame(() => searchInputRef.current?.focus({ preventScroll: true }))
+    return () => window.cancelAnimationFrame(frame)
+  }, [open])
+
+  /**
+   * 打开选点器 = 用户明确要用地图：此刻才启用地图运行时（加载高德 SDK）。
+   * useLayoutEffect 会在 AmapView 的 passive effect 之前执行，首帧就能加载。
+   */
+  useLayoutEffect(() => {
+    if (open) armMapRuntime()
+  }, [open])
+
   const monthlyDegraded = shouldDegrade(monthlySearch, DEFAULT_MONTHLY_LIMITS.search)
   const remoteEnabled = capabilities.searchEnabled && !monthlyDegraded
 
   useEffect(() => {
-    if (!open) return
+    if (!open) {
+      regeoAbortRef.current?.abort()
+      return
+    }
     setQuery(initialQuery)
     setRemote([])
     setNearby(null)
     setNotice('')
     setPickedPoint(null)
+    setPickedVia(null)
+    setAreaItems(null)
+    setAreaLoading(false)
+    setRecents(readRecents())
+    setEditingAddress(false)
+    setAddressDraft('')
+    setRegeoLoading(false)
+    regeoSeqRef.current += 1
     setFocus(initialQuery.trim() ? resolveCityFocus(initialQuery) : null)
     budgetRef.current = createSessionBudget()
   }, [open, initialQuery])
@@ -249,42 +424,129 @@ export default function PlacePickerSheet({
 
   const pick = useCallback(
     (place: PlaceRef) => {
+      // 只在用户真正选中后记录（本机最近使用，不是高德服务数据）
+      setRecents(rememberPlace(place))
       onSelect(place)
       onClose()
     },
     [onClose, onSelect],
   )
 
-  /** 地图点击：先落点，再尝试逆地理补地址（无 Key / 超预算时只显示经纬度） */
-  const handleMapClick = useCallback(
+  /**
+   * 逆地理（P0）
+   * ---------------------------------------------------------------------------
+   * · 预算 3 次/会话；同一坐标只请求一次（会话内去重，不落盘）；
+   * · 每次请求带 AbortController + 序号：慢响应回来不会把旧地址写到新落点上；
+   * · 失败只给一行提示，不阻断「用这个位置」——名字可以直接手填。
+   */
+  const resolveAddress = useCallback(
     async (point: { lat: number; lng: number }) => {
-      setPickedPoint({ lat: point.lat, lng: point.lng })
       if (!remoteEnabled) return
+      const key = point.lat.toFixed(5) + ',' + point.lng.toFixed(5)
+      const cached = regeoCacheRef.current.get(key)
+      if (cached) {
+        setPickedPoint((prev) => (isSamePoint(prev, point) && prev ? { ...prev, address: cached } : prev))
+        if (!editingRef.current && pickedViaRef.current !== 'poi') setAddressDraft(cached)
+        return
+      }
       const budget = consumeSession(budgetRef.current, 'regeo')
-      if (!budget.allowed) return
+      if (!budget.allowed) {
+        setNotice('地址查询次数已用完，可以直接手填地点名')
+        return
+      }
       budgetRef.current = budget.budget
+      const seq = regeoSeqRef.current + 1
+      regeoSeqRef.current = seq
+      regeoAbortRef.current?.abort()
+      const controller = new AbortController()
+      regeoAbortRef.current = controller
       setRegeoLoading(true)
       try {
-        const res = await fetch(apiUrl('/api/map/regeo?lat=' + point.lat + '&lng=' + point.lng), { credentials: 'include' })
-        const data = (await res.json().catch(() => null)) as { result?: { formattedAddress?: string; city?: string; district?: string }; degraded?: boolean } | null
-        if (!res.ok || data?.degraded || !data?.result) return
-        const address = data.result.formattedAddress || [data.result.city, data.result.district].filter(Boolean).join('')
-        if (address) setPickedPoint((prev) => (prev ? { ...prev, address } : prev))
+        const res = await fetch(apiUrl('/api/map/regeo?lat=' + point.lat + '&lng=' + point.lng), {
+          credentials: 'include',
+          signal: controller.signal,
+        })
+        const data = (await res.json().catch(() => null)) as {
+          result?: { formattedAddress?: string; city?: string; district?: string }
+          degraded?: boolean
+        } | null
+        if (seq !== regeoSeqRef.current) return
+        if (!res.ok || data?.degraded || !data?.result) {
+          setNotice('没能取到地址，可以直接手填地点名')
+          return
+        }
+        const address =
+          data.result.formattedAddress || [data.result.city, data.result.district].filter(Boolean).join('')
+        if (!address) return
+        regeoCacheRef.current.set(key, address)
         recordMonthlyUsage('regeo', 1)
-      } catch {
-        // 静默：保留经纬度即可确认
+        setPickedPoint((prev) => (isSamePoint(prev, point) && prev ? { ...prev, address } : prev))
+        if (!editingRef.current && pickedViaRef.current !== 'poi') setAddressDraft(address)
+      } catch (error) {
+        if ((error as Error)?.name === 'AbortError') return
+        if (seq === regeoSeqRef.current) setNotice('网络不可用，可以直接手填地点名')
       } finally {
-        setRegeoLoading(false)
+        if (seq === regeoSeqRef.current) setRegeoLoading(false)
       }
     },
     [remoteEnabled],
+  )
+
+  /** 统一落点：拖动结束 / 点按地图 / 点景点标记都走这里 */
+  const pickAtCenter = useCallback(
+    (point: { lat: number; lng: number }, via: 'center' | 'marker', options?: { pan?: boolean }) => {
+      if (options?.pan) mapRef.current?.panTo(point)
+      setAreaItems(null)
+      setPickedVia(via)
+      setEditingAddress(false)
+      setAddressDraft('')
+      setPickedPoint((prev) => (isSamePoint(prev, point) ? prev : { lat: point.lat, lng: point.lng }))
+      if (via === 'center') void resolveAddress(point)
+    },
+    [resolveAddress],
+  )
+
+  /** 点按地图：地图平滑把该点移到中心，中心针落点（双模式之一） */
+  const handleMapClick = useCallback(
+    (point: { lat: number; lng: number }) => {
+      // 景点标记的点击可能同时触发 map click：300ms 内以标记为准
+      if (Date.now() - markerGuardRef.current < 300) return
+      pickAtCenter(point, 'center', { pan: true })
+    },
+    [pickAtCenter],
+  )
+
+  /** 拖动结束：中心针位置即选中点（双模式之一） */
+  const handleDragEnd = useCallback(
+    (point: { lat: number; lng: number }) => {
+      pickAtCenter(point, 'center')
+    },
+    [pickAtCenter],
+  )
+
+  /**
+   * 点击底图 POI 热点（P0 修复）：直接选中这个景点。
+   * 高德 hotspotclick 只给 id/name/坐标，地址仍走一次逆地理补全；
+   * 名称保留 POI 名，不被格式化地址覆盖。
+   */
+  const handlePoiClick = useCallback(
+    (poi: { id: string; name: string; lat: number; lng: number }) => {
+      markerGuardRef.current = Date.now()
+      const name = poi.name.trim() || '地图景点'
+      setPickedVia('poi')
+      setEditingAddress(false)
+      setAddressDraft(name)
+      setPickedPoint({ lat: poi.lat, lng: poi.lng, name })
+      void resolveAddress({ lat: poi.lat, lng: poi.lng })
+    },
+    [resolveAddress],
   )
 
   /** 地图上要画的地点：手动点选 > 当前对准的城市 */
   const pickedPlace = useMemo<PlaceRef | null>(() => {
     if (!pickedPoint) return null
     return {
-      name: pickedPoint.address || '地图选点',
+      name: pickedPoint.name || pickedPoint.address || '地图选点',
       address: pickedPoint.address,
       lat: pickedPoint.lat,
       lng: pickedPoint.lng,
@@ -328,33 +590,84 @@ export default function PlacePickerSheet({
   }, [cityData])
 
   const mapMarkers = useMemo<MapMarker[]>(() => {
-    const list: PlaceRef[] = []
-    if (pickedPlace) list.push(pickedPlace)
-    else if (focus) list.push(focus)
-    const own = list.map((place, index) => ({ id: 'picker-' + index, place, label: place.name }))
+    const own: PlaceRef[] = []
+    if (pickedPoint) {
+      // 拖动/点按落点由中心针表达，不再叠一个 marker；点景点时才画该景点
+      if (pickedVia === 'marker' && pickedPlace) own.push(pickedPlace)
+    } else if (focus) {
+      own.push(focus)
+    }
+    const markers = own.map((place, index) => ({ id: 'picker-' + index, place, label: place.name }))
     // 选城后把该城市的著名景点一起画上（5A / 游乐园用 3D 悬浮图标）
-    return pickedPlace ? own : [...attractionMarkers, ...own]
-  }, [pickedPlace, focus, attractionMarkers])
+    return pickedPoint && pickedVia === 'marker' ? markers : [...attractionMarkers, ...markers]
+  }, [pickedPoint, pickedVia, pickedPlace, focus, attractionMarkers])
 
-  /** 地图视野：选点 > 城市边界中心 > 城市中心（接口返回）> 本地城市兜底 > 全国 */
+  /** 地图视野：城市边界中心 > 城市中心（接口返回）> 本地城市兜底 > 全国 */
   const mapCenter = useMemo(() => {
-    if (pickedPoint) return { lat: pickedPoint.lat, lng: pickedPoint.lng }
     if (districtBounds) return boundsCenter(districtBounds)
     if (cityData?.center) return cityData.center
     if (focus) return { lat: focus.lat, lng: focus.lng }
     return CHINA_CENTER
-  }, [pickedPoint, districtBounds, cityData, focus])
+  }, [districtBounds, cityData, focus])
 
-  // 城市范围：真实行政区边界 > 景点包围盒 > 固定档位；手动点选后放大到街道级
-  const mapZoom = pickedPoint
-    ? 15
-    : districtBounds
-      ? zoomForBounds(districtBounds)
-      : cityData
-        ? zoomForBounds(cityData.bounds)
-        : focus
-          ? 11
-          : 4
+  // 城市范围：真实行政区边界 > 景点包围盒 > 固定档位；选点不再改变 zoom（避免拖完突然放大）
+  const mapZoom = districtBounds
+    ? zoomForBounds(districtBounds)
+    : cityData
+      ? zoomForBounds(cityData.bounds)
+      : focus
+        ? 11
+        : 4
+
+  /** 城市切换/城市数据到位时，把地图平移到该城市（选点不动视野） */
+  useEffect(() => {
+    if (!open) return
+    mapRef.current?.panTo({ lat: mapCenter.lat, lng: mapCenter.lng }, mapZoom)
+  }, [open, mapCenter.lat, mapCenter.lng, mapZoom])
+
+  /** 输入变化时清掉「这一带」结果，避免和搜索结果同时出现 */
+  useEffect(() => {
+    setAreaItems(null)
+  }, [query])
+
+  /** 「搜索此区域」：按当前落点/视野中心做一次周边景点搜索（占用 1 次 search 预算） */
+  const searchThisArea = useCallback(async () => {
+    if (!remoteEnabled) return
+    const point = pickedPoint || mapRef.current?.getView()?.center || mapCenter
+    const budget = consumeSession(budgetRef.current, 'search')
+    if (!budget.allowed) {
+      setNotice('本次检索次数已用完，可继续从本地城市里选')
+      return
+    }
+    budgetRef.current = budget.budget
+    setAreaLoading(true)
+    try {
+      const params = new URLSearchParams({ lat: String(point.lat), lng: String(point.lng), types: '110000' })
+      const res = await fetch(apiUrl('/api/map/search?' + params.toString()), { credentials: 'include' })
+      const data = (await res.json().catch(() => null)) as { items?: RemotePlace[]; degraded?: boolean } | null
+      if (!res.ok || data?.degraded || !Array.isArray(data?.items)) {
+        setAreaItems([])
+        setNotice('这一带的景点暂时取不到，可以直接用地图选点')
+        return
+      }
+      recordMonthlyUsage('search', 1)
+      setAreaItems(data.items.slice(0, 8))
+      setNotice('')
+    } catch {
+      setAreaItems([])
+      setNotice('网络不可用，可以直接用地图选点')
+    } finally {
+      setAreaLoading(false)
+    }
+  }, [remoteEnabled, pickedPoint, mapCenter])
+
+  /** 找不到时：把输入的文字当地点名，坐标取当前落点/地图中心 */
+  const pickCustom = useCallback(() => {
+    const name = query.trim()
+    if (!name) return
+    const point = pickedPoint || mapRef.current?.getView()?.center || mapCenter
+    pick({ name, lat: point.lat, lng: point.lng, coordSys: 'gcj02', source: 'manual' })
+  }, [query, pickedPoint, mapCenter, pick])
 
   const cityCounts = cityData?.counts ?? { fiveA: 0, themePark: 0, scenic: 0 }
 
@@ -363,12 +676,17 @@ export default function PlacePickerSheet({
    * 之前一律显示「地图选点」，用户回填到目的地后完全看不出选了哪里。
    */
   const pickedDisplayName = pickedPoint
-    ? (pickedPoint.address || '').trim() || (cityName ? cityName + ' 附近' : '所选位置')
+    ? (editingAddress ? addressDraft : pickedPoint.name || pickedPoint.address || addressDraft).trim() ||
+      (cityName ? cityName + ' 附近' : '所选位置')
     : ''
 
   const confirmPicked = useCallback(() => {
     if (!pickedPoint) return
-    const name = pickedPoint.address?.trim() || (cityName ? cityName + ' 附近' : '所选位置')
+    const name =
+      addressDraft.trim() ||
+      pickedPoint.name?.trim() ||
+      pickedPoint.address?.trim() ||
+      (cityName ? cityName + ' 附近' : '所选位置')
     pick({
       name,
       address: pickedPoint.address,
@@ -377,7 +695,7 @@ export default function PlacePickerSheet({
       coordSys: 'gcj02',
       source: 'manual',
     })
-  }, [pickedPoint, pick])
+  }, [pickedPoint, addressDraft, cityName, pick])
 
   const pickRemote = useCallback(
     (item: RemotePlace) => {
@@ -415,27 +733,66 @@ export default function PlacePickerSheet({
       <div className="absolute inset-0" data-testid="picker-map">
           {capabilities.enabled ? (
             <AmapView
+              ref={mapRef}
               center={mapCenter}
               zoom={mapZoom}
               markers={mapMarkers}
               poiLayer
+              controls="full"
               onMarkerClick={(id) => {
                 // 点景点图标 = 选中这个景点（填入已选位置，点「用这个位置」即回填目的地）
                 const marker = attractionMarkers.find((item) => item.id === id)
                 if (!marker) return
-                setPickedPoint({ lat: marker.place.lat, lng: marker.place.lng, address: marker.label || marker.place.name })
+                markerGuardRef.current = Date.now()
+                setPickedVia('marker')
+                setEditingAddress(false)
+                setAddressDraft(marker.label || marker.place.name)
+                setPickedPoint({
+                  lat: marker.place.lat,
+                  lng: marker.place.lng,
+                  address: marker.label || marker.place.name,
+                })
               }}
               dark={displayMode.dark}
               liteMode={displayMode.liteMode}
               onMapClick={handleMapClick}
-              ariaLabel="地图选点：点击地图任意位置选择地点"
+              onDragEnd={handleDragEnd}
+              hotspot
+              onPoiClick={handlePoiClick}
+              ariaLabel="地图选点：拖动或点按地图选择地点"
               className="h-full w-full"
             />
           ) : (
             <TripOfflineMap places={pickedPlace ? [pickedPlace] : focus ? [focus] : []} focus={Boolean(focus || pickedPlace)} />
           )}
+          {/* 顶部渐隐：让搜索卡/快捷城市在浅色底图上始终可读，也压掉底图在头部的文字噪声 */}
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 h-[210px] bg-[linear-gradient(to_bottom,var(--m-bg)_0%,var(--m-bg)_45%,transparent_100%)]"
+            aria-hidden="true"
+          />
+          {capabilities.enabled && (!pickedPoint || pickedVia === 'center') && (
+            <div
+              className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-full"
+              data-testid="picker-center-pin"
+              aria-hidden="true"
+            >
+              <svg width="30" height="40" viewBox="0 0 30 40">
+                <path
+                  d="M15 38.5C15 38.5 26.5 24.8 26.5 15A11.5 11.5 0 1 0 3.5 15C3.5 24.8 15 38.5 15 38.5Z"
+                  fill="var(--m-accent-strong)"
+                  stroke="var(--m-surface-solid)"
+                  strokeWidth="2"
+                />
+                <circle cx="15" cy="15" r="4.5" fill="var(--m-surface-solid)" />
+              </svg>
+            </div>
+          )}
           <span className="pointer-events-none absolute left-3 top-[calc(env(safe-area-inset-top)+108px)] rounded-full bg-[var(--m-surface-solid)]/92 px-2.5 py-1 text-[11px] font-medium text-[var(--m-muted)] shadow-[var(--m-shadow-sm)]">
-            {capabilities.enabled ? (cityName ? cityName + ' · 拖动地图选点' : '拖动地图选点') : '离线示意图 · 仅城市定位'}
+            {capabilities.enabled
+              ? cityName
+                ? cityName + ' · 拖动或点按选点'
+                : '拖动或点按地图选点'
+              : '离线示意图 · 仅城市定位'}
           </span>
       </div>
 
@@ -449,9 +806,20 @@ export default function PlacePickerSheet({
             <span className="sr-only">搜索地点</span>
             <Icon icon={Search} size="sm" className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-[var(--m-muted)]" />
             <input
+              ref={searchInputRef}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return
+                event.preventDefault()
+                if (remote.length > 0) {
+                  pickRemote(remote[0])
+                  return
+                }
+                if (local.length > 0) pick(local[0])
+              }}
               placeholder="搜索城市、景点或地址"
+              enterKeyHint="search"
               autoFocus
               className="h-10 w-full rounded-[12px] bg-transparent pl-9 pr-2 text-[15px] text-[var(--m-text)] outline-none placeholder:text-[var(--m-muted)]"
             />
@@ -478,6 +846,28 @@ export default function PlacePickerSheet({
         <div className="mb-2 flex justify-center">
           <span className="h-1 w-10 rounded-full bg-[var(--m-line)]" aria-hidden="true" />
         </div>
+
+        {query.trim().length === 0 && recents.length > 0 && (
+          <section data-testid="recent-places" className="mb-2">
+            <p className="mb-1 flex items-center gap-1 text-[13px] font-semibold text-[var(--m-muted)]">
+              <Icon icon={Clock} size="sm" />
+              最近使用
+            </p>
+            <div className="flex gap-1.5 overflow-x-auto">
+              {recents.map((place) => (
+                <button
+                  key={place.name + place.lat + place.lng}
+                  type="button"
+                  onClick={() => pick(place)}
+                  className="inline-flex h-8 shrink-0 items-center gap-1 rounded-full border border-[var(--m-line)] bg-[var(--m-surface-solid)] px-2.5 text-[13px] text-[var(--m-text)]"
+                >
+                  <Icon icon={MapPin} size="sm" className="text-[var(--m-faint)]" />
+                  <span className="max-w-[120px] truncate">{place.name}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* 城市景点图例：5A ×N / 游乐园 ×N / 景点 ×N（选城后自动出现） */}
         {(cityLoading || cityCounts.fiveA > 0 || cityCounts.themePark > 0 || cityCounts.scenic > 0) && (
@@ -506,9 +896,43 @@ export default function PlacePickerSheet({
           <div className="flex items-center gap-2 rounded-[12px] bg-[var(--m-surface-2)] px-3 py-2">
             <div className="min-w-0 flex-1">
               <p className="truncate text-[13px] font-semibold text-[var(--m-text)]">已选位置</p>
-              <p className="truncate text-[11px] leading-[16px] text-[var(--m-muted)]">
-                {regeoLoading ? '正在获取地址…' : pickedDisplayName}
-              </p>
+              {editingAddress ? (
+                <input
+                  value={addressDraft}
+                  onChange={(event) => setAddressDraft(event.target.value)}
+                  onBlur={() => setEditingAddress(false)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      event.preventDefault()
+                      setEditingAddress(false)
+                    }
+                  }}
+                  autoFocus
+                  aria-label="地点名称"
+                  placeholder={cityName ? cityName + ' 附近' : '给这个位置起个名字'}
+                  className="mt-0.5 h-8 w-full rounded-[8px] border border-[var(--m-line)] bg-[var(--m-surface-solid)] px-2 text-[13px] text-[var(--m-text)] outline-none"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddressDraft(pickedDisplayName)
+                    setEditingAddress(true)
+                  }}
+                  className="flex w-full flex-col gap-0.5 text-left"
+                  aria-label="编辑地点名称"
+                >
+                  <span className="flex min-w-0 items-center gap-1">
+                    <span className="truncate text-[13px] font-medium text-[var(--m-text)]">{pickedDisplayName}</span>
+                    <Icon icon={Pencil} size="sm" className="shrink-0 text-[var(--m-faint)]" />
+                  </span>
+                  {(regeoLoading || (pickedPoint.name && pickedPoint.address && pickedPoint.address !== pickedPoint.name)) && (
+                    <span className="w-full truncate text-[11px] leading-[15px] text-[var(--m-muted)]">
+                      {regeoLoading ? '正在获取地址…' : pickedPoint.address}
+                    </span>
+                  )}
+                </button>
+              )}
             </div>
             <button
               type="button"
@@ -521,6 +945,28 @@ export default function PlacePickerSheet({
         )}
 
         {notice && <p role="status" className="text-[13px] leading-[18px] text-[var(--m-muted)]">{notice}</p>}
+
+        {query.trim().length === 0 && !pickedPoint && (
+          <p className="mb-1 text-[12px] leading-[17px] text-[var(--m-faint)]">
+            拖动地图或点按地图选点；也可以直接搜城市、景点或地址。
+          </p>
+        )}
+
+        {pickedPoint && remoteEnabled && query.trim().length === 0 && (
+          <div className="mt-1 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void searchThisArea()}
+              disabled={areaLoading}
+              data-testid="search-area"
+              className="inline-flex h-8 items-center gap-1 rounded-full border border-[var(--m-line)] bg-[var(--m-surface-solid)] px-3 text-[13px] font-medium text-[var(--m-accent-strong)] disabled:opacity-60"
+            >
+              <Icon icon={Search} size="sm" />
+              {areaLoading ? '正在找…' : '搜索此区域'}
+            </button>
+            <span className="text-[11px] text-[var(--m-faint)]">按当前落点找附近景点</span>
+          </div>
+        )}
 
         {local.length > 0 && (
           <section>
@@ -554,19 +1000,34 @@ export default function PlacePickerSheet({
             <ul className="divide-y divide-[var(--m-line)]">
               {nearby.items.map((item) => (
                 <li key={'nearby-' + item.id}>
-                  <button
-                    type="button"
-                    onClick={() => pickRemote(item)}
-                    className="flex min-h-11 w-full flex-col justify-center gap-0.5 px-1 py-2 text-left"
-                  >
-                    <span className="truncate text-[15px] text-[var(--m-text)]">{item.name}</span>
-                    {item.address && <span className="truncate text-[13px] text-[var(--m-faint)]">{item.address}</span>}
-                  </button>
+                  <ResultRow item={item} query={query} onPick={pickRemote} />
                 </li>
               ))}
             </ul>
             <p className="mt-1 text-[11px] text-[var(--m-faint)]">推荐结果不保存，关闭后不再保留</p>
           </section>
+        )}
+
+        {areaItems && areaItems.length > 0 && (
+          <section data-testid="area-places">
+            <p className="mb-1 flex items-center gap-1 text-[13px] font-semibold text-[var(--m-muted)]">
+              <Icon icon={Sparkles} size="sm" />
+              这一带 · 景点
+            </p>
+            <ul className="divide-y divide-[var(--m-line)]">
+              {areaItems.map((item) => (
+                <li key={'area-' + item.id}>
+                  <ResultRow item={item} query="" onPick={pickRemote} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
+        {areaItems && areaItems.length === 0 && !areaLoading && (
+          <p className="text-[13px] leading-[18px] text-[var(--m-muted)]">
+            这一带没找到景点，可以直接用地图选点或手输名字。
+          </p>
         )}
 
         {(loading || remote.length > 0) && (
@@ -578,14 +1039,7 @@ export default function PlacePickerSheet({
             <ul className="divide-y divide-[var(--m-line)]">
               {remote.map((item) => (
                 <li key={'remote-' + item.id}>
-                  <button
-                    type="button"
-                    onClick={() => pickRemote(item)}
-                    className="flex min-h-11 w-full flex-col justify-center gap-0.5 px-1 py-2 text-left"
-                  >
-                    <span className="truncate text-[15px] text-[var(--m-text)]">{item.name}</span>
-                    {item.address && <span className="truncate text-[13px] text-[var(--m-faint)]">{item.address}</span>}
-                  </button>
+                  <ResultRow item={item} query={query} onPick={pickRemote} />
                 </li>
               ))}
             </ul>
@@ -593,10 +1047,19 @@ export default function PlacePickerSheet({
         )}
 
         {query.trim().length >= MIN_QUERY && local.length === 0 && remote.length === 0 && !loading && (
-          <p className="text-[13px] leading-[18px] text-[var(--m-muted)]">
-            没有匹配结果。
-            {remoteEnabled ? '可以换个说法，或直接手输地点名。' : '在线检索暂不可用，可直接手输地点名。'}
-          </p>
+          <div className="mt-1">
+            <p className="text-[13px] leading-[18px] text-[var(--m-muted)]">
+              没有匹配结果。
+              {remoteEnabled ? '可以换个说法，或直接用你输入的名字。' : '在线检索暂不可用，可以直接用你输入的名字。'}
+            </p>
+            <button
+              type="button"
+              onClick={pickCustom}
+              className="mt-1.5 inline-flex h-9 max-w-full items-center rounded-full bg-[var(--m-accent-soft)] px-3 text-[13px] font-semibold text-[var(--m-accent-strong)]"
+            >
+              <span className="truncate">用「{query.trim()}」作为地点</span>
+            </button>
+          </div>
         )}
       </div>
     </div>

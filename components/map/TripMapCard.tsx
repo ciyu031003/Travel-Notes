@@ -7,6 +7,7 @@ import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
 import { useMapCapabilities } from '@/lib/map/use-map-capabilities'
 import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
 import { useOnlineStatus } from '@/lib/map/use-online-status'
+import { armMapRuntime, useMapRuntimeArmed } from '@/lib/map/use-map-runtime'
 import type { MapMarker, PlaceRef } from '@/lib/map/types'
 import AmapView from './AmapView'
 import TripOfflineMap from './TripOfflineMap'
@@ -51,6 +52,8 @@ export default function TripMapCard({
   const { capabilities, loading } = useMapCapabilities()
   const { dark, liteMode } = useMapDisplayMode()
   const online = useOnlineStatus()
+  /** 按需加载：用户没打开过选点器 / 没点过「加载实时地图」之前，不注入高德 SDK */
+  const armed = useMapRuntimeArmed()
   const [visible, setVisible] = useState(false)
   const [failed, setFailed] = useState<string | null>(null)
   const [mapReady, setMapReady] = useState(false)
@@ -100,11 +103,13 @@ export default function TripMapCard({
   if (markerPlaces.length === 0) return null
 
   // 离线（P3）：直接用自有示意图，不发 SDK 请求也不烧配额；联网后自动回到实时地图
-  const showMap = capabilities.enabled && visible && !failed && online
+  const showMap = capabilities.enabled && armed && visible && !failed && online
   /** 原始原因只进 title / 日志，界面一律用用户语言（不把「Key」「kill switch」这类术语暴露给用户） */
   const rawReason = failed || (!capabilities.keyConfigured ? capabilities.degradeReason || '尚未配置高德地图 Key' : capabilities.degradeReason)
-  const offlineHint = !online
-    ? '离线模式 · 显示离线示意图'
+  const offlineHint = !armed
+    ? '地图按需加载 · 显示离线示意图'
+    : !online
+      ? '离线模式 · 显示离线示意图'
     : failed
       ? '地图加载失败 · 显示离线示意图'
       : !capabilities.keyConfigured
@@ -136,6 +141,7 @@ export default function TripMapCard({
             center={{ lat: markerPlaces[0].lat, lng: markerPlaces[0].lng }}
             zoom={11}
             markers={markers}
+            poiLayer
             dark={dark}
             liteMode={liteMode}
             onReady={() => setMapReady(true)}
@@ -155,9 +161,19 @@ export default function TripMapCard({
       <div className="flex items-center gap-2 px-4 py-2.5">
         <p className="min-w-0 flex-1 truncate text-[13px] leading-[18px] text-[var(--m-text)]">{summary}</p>
         {!showMap && hydrated && (visible || loading) && (
-          <p className="shrink-0 text-[11px] leading-[16px] text-[var(--m-faint)]" title={rawReason || undefined}>
-            {offlineHint}
-          </p>
+          !armed && capabilities.enabled && online ? (
+            <button
+              type="button"
+              onClick={() => armMapRuntime()}
+              className="shrink-0 rounded-full bg-[var(--m-accent-soft)] px-2.5 py-1 text-[11px] font-semibold text-[var(--m-accent-strong)]"
+            >
+              加载实时地图
+            </button>
+          ) : (
+            <p className="shrink-0 text-[11px] leading-[16px] text-[var(--m-faint)]" title={rawReason || undefined}>
+              {offlineHint}
+            </p>
+          )
         )}
       </div>
     </section>

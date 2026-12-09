@@ -6,7 +6,8 @@ import { MapPin, Plus, Sparkles } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
 import { planRouteOf } from '@/lib/map/plan-route'
 import { formatLeg, routeLegs } from '@/lib/map/route-metrics'
-import type { PlaceRef } from '@/lib/map/types'
+import { dayColor, formatDayKm } from '@/lib/map/map-palette'
+import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
 import TripRouteMap from '@/components/map/TripRouteMap'
 import type { PlanItemRow } from '@/lib/client/plan-collab-types'
 
@@ -22,12 +23,16 @@ export default function PlanRoutePanel({
   items,
   canEdit,
   onAddPlace,
+  dayIndex = null,
 }: {
   items: readonly PlanItemRow[]
   canEdit: boolean
   onAddPlace: () => void
+  /** 第几天（0 基）：用于天数色与 Day 距离胶囊 */
+  dayIndex?: number | null
 }) {
   const [collapsed, setCollapsed] = useState(false)
+  const { dark } = useMapDisplayMode()
   const { places, unresolved } = useMemo(() => planRouteOf(items), [items])
   /**
    * 相邻停留点：先用 Haversine 估算（离线可算、立刻有数），
@@ -49,6 +54,10 @@ export default function PlanRoutePanel({
     if (!list || list.length === 0 || list.some((leg) => !leg || leg.path.length < 2)) return undefined
     return list.flatMap((leg) => (leg ? leg.path : []))
   }, [driving.legs])
+  /** 当天总距离（图面 Day 胶囊用，真实/估算同一口径） */
+  const totalKm = useMemo(() => legs.reduce((sum, leg) => sum + leg.km, 0), [legs])
+  const dayKm = formatDayKm(totalKm)
+  const color = dayIndex == null ? undefined : dayColor(dayIndex, dark)
   /** 已完成的块（done）对应到路线点位下标：地图上插旗 + 庆祝，表示「这里已经去过了」 */
   const visitedIndexes = useMemo(
     () =>
@@ -62,12 +71,23 @@ export default function PlanRoutePanel({
     <section className="plan-route-panel" aria-label="当天路线地图">
       <div className="plan-route-head">
         <span className="plan-route-title">
-          <Icon icon={MapPin} size="sm" className="text-[var(--m-accent-strong)]" />
+          <Icon
+            icon={MapPin}
+            size="sm"
+            className={color ? undefined : 'text-[var(--m-accent-strong)]'}
+            style={color ? { color } : undefined}
+          />
           路线地图
         </span>
         <span className="plan-route-meta">
+          {dayKm && (
+            <span data-testid="route-day-pill" className="font-semibold" style={{ color }}>
+              {dayKm}
+            </span>
+          )}
+          {dayKm ? ' · ' : ''}
           {places.length > 0 ? places.length + ' 处' : '还没有可定位的地点'}
-          {visitedIndexes.length > 0 ? ' · 已打卡 ' + visitedIndexes.length : ''}
+          {visitedIndexes.length > 0 ? ' · 打卡 ' + visitedIndexes.length : ''}
           {unresolved.length > 0 ? ' · ' + unresolved.length + ' 处未定位' : ''}
         </span>
         <div className="plan-route-actions">
@@ -94,6 +114,8 @@ export default function PlanRoutePanel({
             <TripRouteMap
               places={places}
               routePath={routePath}
+              dayIndex={dayIndex}
+              distanceKm={totalKm}
               heightClass="h-[176px]"
               ariaLabel="当天路线地图"
               visited={visitedIndexes}
