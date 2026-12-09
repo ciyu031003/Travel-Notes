@@ -12,7 +12,9 @@
 FROM node:22-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+# 国内构建机访问 npm 官方源偶发单包 10 分钟级超时；镜像源 + BuildKit npm 缓存，
+# 既避免构建卡死，也让同一 lockfile 的后续构建直接命中缓存。
+RUN --mount=type=cache,target=/root/.npm npm ci --registry=https://registry.npmmirror.com
 
 FROM node:22-bookworm-slim AS builder
 WORKDIR /app
