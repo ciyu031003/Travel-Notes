@@ -146,6 +146,7 @@ model User {
   notifications     Notification[] @relation("NotificationReceiver")
   notificationActed Notification[] @relation("NotificationActor")
   tripReminders     TripReminder[] @relation("TripReminderReceiver")
+  pushSubscriptions PushSubscription[]
   reports           Report[]
   blockedBy         UserBlock[]    @relation("UserBlocker")
   blockedUsers      UserBlock[]    @relation("UserBlocked")
@@ -992,6 +993,21 @@ enum TripReminderKind {
   DAILY
   END
   WRAP_UP
+}
+
+/// Web Push 订阅（V3 P2）：PWA/桌面浏览器接收行程提醒；原生 App 走本地通知
+model PushSubscription {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  endpoint  String   @unique @db.VarChar(500)
+  p256dh    String   @db.VarChar(255)
+  auth      String   @db.VarChar(64)
+  userAgent String?  @db.VarChar(255)
+  createdAt DateTime @default(now()) @db.Timestamp(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 /// 举报（社交治理）

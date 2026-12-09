@@ -3,6 +3,7 @@
 import { useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import { apiUrl } from '@/lib/api-base'
 import { ArrowRight, CalendarDays, Plane, Sparkles } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
 import { tripPhaseOf, toYmd, ymdDiff, ymdInTimeZone } from '@/lib/modules/trips/trip-phase'
@@ -81,6 +82,13 @@ export function PlanLifecycleBanner({ plan, spaceSlug }: { plan: PlanRecord; spa
           已敲定 · <span className="font-semibold text-[var(--m-text)]">{daysToStart} 天后出发</span>
           {plan.remindersEnabled === false ? '，出发提醒已关闭' : '，出发提醒已开启'}
         </p>
+        <a
+          href={apiUrl('/api/spaces/' + plan.spaceId + '/plans/' + plan.id + '/calendar')}
+          className="flex-none text-[11px] font-medium text-[var(--ui-space-accent-strong)]"
+          download
+        >
+          日历
+        </a>
       </div>
     )
   }
@@ -92,6 +100,13 @@ export function PlanLifecycleBanner({ plan, spaceSlug }: { plan: PlanRecord; spa
         <p className="min-w-0 flex-1 text-[12px] leading-[17px] text-[var(--m-muted)]">
           {daysToStart <= 0 ? '今天出发' : daysToStart + ' 天后出发'} · {plan.remindersEnabled === false ? '提醒已关闭' : '提醒已开启'}
         </p>
+        <a
+          href={apiUrl('/api/spaces/' + plan.spaceId + '/plans/' + plan.id + '/calendar')}
+          className="flex-none text-[11px] font-medium text-[var(--ui-space-accent-strong)]"
+          download
+        >
+          日历
+        </a>
       </div>
     )
   }

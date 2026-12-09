@@ -10,6 +10,7 @@ import { EmptyState } from '@/components/mobile/EmptyState'
 import { hapticLight } from '@/lib/mobile/haptics'
 import SocialAvatar from '@/components/social/SocialAvatar'
 import SocialThemeToggle from '@/components/social/SocialThemeToggle'
+import PushNotificationToggle from '@/components/social/PushNotificationToggle'
 import { circlePostHref, circleUserHref } from '@/lib/routes'
 import { apiUrl } from '@/lib/api-base'
 
@@ -97,6 +98,8 @@ export default function NotificationsList() {
           back="/me"
           trailing={<SocialThemeToggle className="m-nav-icon" />}
         />
+
+        {!loading && <PushNotificationToggle />}
 
         {unread > 0 && !loading && (
           <div className="mb-4 flex justify-end">

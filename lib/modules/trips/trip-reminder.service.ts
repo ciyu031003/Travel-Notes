@@ -1,6 +1,7 @@
 import { prisma } from '@/lib/db'
 import { logger } from '@/lib/infrastructure/logger'
 import { sendMail } from '@/lib/infrastructure/mailer'
+import { sendPushToUser } from './push.service'
 import { toYmd, ymdDiff, ymdInTimeZone } from './trip-phase'
 import { addDaysYmd, DEFAULT_TIMEZONE, planTimezoneOf, zonedWallTimeToUtc } from './trip-time'
 import type { TripReminderKind } from '@prisma/client'
@@ -237,6 +238,13 @@ export async function runDueTripReminders(options: { userId?: number; now?: Date
           payload: { planId: row.planId, kind: row.kind, dayIndex },
         },
       })
+      // 浏览器推送（PWA/桌面；未配置 VAPID 时静默跳过）
+      void sendPushToUser(row.userId, {
+        title,
+        body,
+        link: planLink(row.plan.space?.slug ?? null, row.planId),
+        tag: 'plan-' + row.planId + '-' + row.kind,
+      }).catch(() => undefined)
       // 邮件兜底：T-2/T-1 各发一封（SMTP 未配置时 sendMail 内部降级为日志）
       if ((row.kind === 'T_MINUS_2' || row.kind === 'T_MINUS_1') && row.user?.email) {
         const site = process.env.NEXT_PUBLIC_SITE_URL || 'https://travel-notes.yuanabd.cn'
