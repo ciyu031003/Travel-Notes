@@ -51,6 +51,8 @@ export interface PlanRecord {
   createdBy: string | null
   convertedTravelId: number | null
   convertedTravelSlug: string | null
+  /** 出发提醒开关（老接口未返回时按开处理） */
+  remindersEnabled?: boolean
   createdAt: string
   updatedAt: string
 }

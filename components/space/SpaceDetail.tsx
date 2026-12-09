@@ -38,6 +38,7 @@ import { SpacePlanSection } from './plans/SpacePlanSection'
 import { useSpacePlans } from './plans/use-space-plans'
 import { SpaceBentoOverview } from './SpaceBentoOverview'
 import { SpaceTravelStrip } from './SpaceTravelStrip'
+import { SpaceTripLifecycleStrip } from './SpaceTripLifecycleStrip'
 import { SpaceAlbumBento } from './SpaceAlbumBento'
 import { SpaceSheetGroup, SpaceSheetGroups } from './SpaceSheetGroup'
 // M3 详情页视觉层（Bento / 海报条 / 相册网格 / 计划卡外壳）。
@@ -398,6 +399,8 @@ export default function SpaceDetail({
               plans={plans}
               plansLoading={plansLoading}
             />
+
+            <SpaceTripLifecycleStrip plans={plans} spaceSlug={space.slug} />
 
             {/* ── ③ 旅行记录：4:5 海报横滑条（≥3 条才横滑，<3 排两列） ── */}
             <SpaceSection

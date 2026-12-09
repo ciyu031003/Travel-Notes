@@ -1,9 +1,12 @@
 'use client'
 
+import { useEffect } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { ArrowRight, CalendarDays, Plane, Sparkles } from '@/lib/mobile/icon-system'
 import { Icon } from '@/components/mobile/Icon'
 import { tripPhaseOf, toYmd, ymdDiff, ymdInTimeZone } from '@/lib/modules/trips/trip-phase'
+import { cancelTripLocalNotifications, registerTripNotificationTap, scheduleTripLocalNotifications } from '@/lib/mobile/trip-notifications'
 import type { PlanRecord } from '@/lib/client/plan-collab-types'
 
 /**
@@ -11,12 +14,49 @@ import type { PlanRecord } from '@/lib/client/plan-collab-types'
  * 已敲定倒计时 / 进行中去记录 / 结束后去收尾 / 已完成看记录。
  * 只做展示与跳转，不在这里改状态（状态由服务端/ cron 推进）。
  */
-export function PlanLifecycleBanner({ plan }: { plan: PlanRecord }) {
+export function PlanLifecycleBanner({ plan, spaceSlug }: { plan: PlanRecord; spaceSlug: string }) {
+  const router = useRouter()
+  const timezone = typeof plan.planMeta?.timezone === 'string' ? plan.planMeta.timezone : 'Asia/Shanghai'
+
+  // 设备本地提醒：打开计划就按最新日期重排；归档后取消
+  useEffect(() => {
+    if (plan.status === 'DONE' || plan.remindersEnabled === false) {
+      void cancelTripLocalNotifications(plan.id)
+      return
+    }
+    if (!plan.startDate) return
+    // 只有“已敲定/进行中”才申请通知权限并排期；规划中的计划先不打扰
+    if (plan.status === 'PLANNING') return
+    void scheduleTripLocalNotifications({
+      planId: plan.id,
+      title: plan.title,
+      startDate: plan.startDate,
+      endDate: plan.endDate,
+      planMeta: { timezone },
+      spaceSlug,
+    })
+  }, [plan.id, plan.title, plan.startDate, plan.endDate, plan.status, plan.remindersEnabled, timezone, spaceSlug])
+
+  // 点击本地通知 → 打开对应计划
+  useEffect(() => {
+    let cleanup: (() => void) | null = null
+    let alive = true
+    void registerTripNotificationTap((link) => {
+      router.push(link)
+    }).then((fn) => {
+      if (alive) cleanup = fn
+      else fn()
+    })
+    return () => {
+      alive = false
+      cleanup?.()
+    }
+  }, [router, spaceSlug])
+
   const start = toYmd(plan.startDate)
   const end = toYmd(plan.endDate) || start
   if (!start || !end) return null
 
-  const timezone = typeof plan.planMeta?.timezone === 'string' ? plan.planMeta.timezone : 'Asia/Shanghai'
   const today = ymdInTimeZone(new Date(), timezone)
   const phase = tripPhaseOf(
     {
@@ -39,7 +79,7 @@ export function PlanLifecycleBanner({ plan }: { plan: PlanRecord }) {
         <Icon icon={CalendarDays} size="sm" className="text-[var(--ui-space-accent-strong)]" />
         <p className="min-w-0 flex-1 text-[12px] leading-[17px] text-[var(--m-muted)]">
           已敲定 · <span className="font-semibold text-[var(--m-text)]">{daysToStart} 天后出发</span>
-          {plan.status === 'CONFIRMED' ? '，出发提醒已开启' : ''}
+          {plan.remindersEnabled === false ? '，出发提醒已关闭' : '，出发提醒已开启'}
         </p>
       </div>
     )
@@ -50,7 +90,7 @@ export function PlanLifecycleBanner({ plan }: { plan: PlanRecord }) {
       <div className="mt-3 flex items-center gap-2 rounded-[var(--m-radius-card)] border border-[var(--m-line)] bg-[var(--m-tone-sun-bg)] px-3.5 py-2.5">
         <Icon icon={Plane} size="sm" className="text-[var(--m-tone-sun-fg)]" />
         <p className="min-w-0 flex-1 text-[12px] leading-[17px] text-[var(--m-muted)]">
-          {daysToStart <= 0 ? '今天出发' : daysToStart + ' 天后出发'} · 提醒已开启，出发前 2 天会通知你
+          {daysToStart <= 0 ? '今天出发' : daysToStart + ' 天后出发'} · {plan.remindersEnabled === false ? '提醒已关闭' : '提醒已开启'}
         </p>
       </div>
     )

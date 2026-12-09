@@ -8,6 +8,7 @@ import PrivacyLockGate from '@/components/offline/PrivacyLockGate'
 import { ToastHost } from '@/components/mobile/Toast'
 import ThemeColorSync from '@/components/mobile/ThemeColorSync'
 import NativeBackHandler from '@/components/mobile/NativeBackHandler'
+import TripNotificationBridge from '@/components/TripNotificationBridge'
 import CrashReportListener from '@/components/CrashReportListener'
 
 /**
@@ -152,6 +153,7 @@ export default function RootLayout({
           <LayoutContent>{children}</LayoutContent>
         </DesktopChrome>
         <NativeBackHandler />
+        <TripNotificationBridge />
         <ThemeColorSync />
         {/* 全局崩溃/未捕获异常上报（P-07 后半）：server component 布局经客户端壳挂载，全站生效 */}
         <CrashReportListener />

@@ -90,6 +90,8 @@ export interface CreatePlanInput {
   status?: string
   /** 可见性：PRIVATE 仅自己 / SPACE 空间成员 / PUBLIC 公开（进同城推荐库） */
   visibility?: string
+  /** 出发提醒开关（默认开） */
+  remindersEnabled?: boolean
   /** 来自「一键导入」的源计划 id：创建成功后给源公开计划计一次导入（作者正反馈） */
   importedFromPlanId?: number | null
   /** 来自「一键导入」的旅行圈公开旅行 id：来源追溯 + 给旅行作者计数 */
@@ -130,6 +132,34 @@ export interface CreatePlanResult {
 export interface PlanActor {
   username: string
   userId?: number | null
+}
+
+/** 公开计划被复制时，给原作者一条正反馈通知（失败不影响导入） */
+async function notifyPlanImported(sourcePlanId: number, importer: PlanActor): Promise<void> {
+  const source = await prisma.spaceTravelPlan.findUnique({
+    where: { id: sourcePlanId },
+    select: {
+      id: true,
+      title: true,
+      createdById: true,
+      space: { select: { slug: true } },
+    },
+  })
+  if (!source?.createdById) return
+  if (importer.userId != null && source.createdById === importer.userId) return
+  const link = '/space/plans?plan=' + source.id + (source.space?.slug ? '&slug=' + encodeURIComponent(source.space.slug) : '')
+  await prisma.notification.create({
+    data: {
+      userId: source.createdById,
+      type: 'PLAN_IMPORTED',
+      refType: 'SpaceTravelPlan',
+      refId: source.id,
+      title: '有人复制了你的行程',
+      body: '@' + importer.username + ' 导入了「' + source.title + '」',
+      link,
+      payload: { planId: source.id, importer: importer.username },
+    },
+  })
 }
 
 function toDate(value: string | null | undefined, label: string): Date | null | undefined {
@@ -678,6 +708,7 @@ export class SpacePlanService {
       note,
       status: normalizeStatus(input.status),
       visibility: normalizePlanVisibility(input.visibility),
+      remindersEnabled: input.remindersEnabled !== false,
       // 导入来源追溯（来源标题快照，展示用；机票/旅行圈导入都会带）
       importedFromTravelId:
         Number.isInteger(Number(input.importedFromTravelId)) && Number(input.importedFromTravelId) > 0
@@ -737,6 +768,7 @@ export class SpacePlanService {
           select: { id: true },
         })
         .catch(() => {})
+      await notifyPlanImported(importedFromPlanId, actor).catch(() => undefined)
     }
     const importedFromTravelId = Number(input.importedFromTravelId)
     if (Number.isInteger(importedFromTravelId) && importedFromTravelId > 0) {
@@ -796,6 +828,7 @@ export class SpacePlanService {
     if (input.budget !== undefined) patch.budget = normalizeBudget(input.budget)
     if (input.status !== undefined) patch.status = normalizeStatus(input.status)
     if (input.visibility !== undefined) patch.visibility = normalizePlanVisibility(input.visibility)
+    if (input.remindersEnabled !== undefined) patch.remindersEnabled = input.remindersEnabled === true
 
     // 清单：优先处理单条勾选（并发安全），否则整表替换
     if (input.toggleTask) {

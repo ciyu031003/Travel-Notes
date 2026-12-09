@@ -72,6 +72,8 @@ export interface SpacePlanRecord {
   convertedTravelId: number | null
   /** 已转换的旅行 slug（未转换时为 null；用于详情页给一个「去看旅行」入口） */
   convertedTravelSlug: string | null
+  /** 出发提醒开关（默认开） */
+  remindersEnabled: boolean
   createdAt: string
   updatedAt: string
 }
@@ -86,6 +88,7 @@ export interface CreatePlanInput {
   note: string | null
   status: SpacePlanStatus
   visibility?: PlanVisibility
+  remindersEnabled?: boolean
   /** 导入来源（来源追溯；null = 非导入） */
   importedFromTravelId?: number | null
   importedFromTitle?: string | null
@@ -110,6 +113,7 @@ export interface UpdatePlanPatch {
   importedFromTravelId?: number | null
   importedFromTitle?: string | null
   visibility?: PlanVisibility
+  remindersEnabled?: boolean
   tasks?: PlanTask[]
   convertedTravelId?: number | null
 }
@@ -171,6 +175,7 @@ const PLAN_SELECT = {
   importedFromTravelId: true,
   importedFromTitle: true,
   visibility: true,
+  remindersEnabled: true,
   tasks: true,
   planMeta: true,
   coverMediaId: true,
@@ -232,6 +237,7 @@ function serialize(row: PlanRow, tasks: PlanTask[]): SpacePlanRecord {
     createdBy: row.createdBy ?? null,
     convertedTravelId: row.convertedTravelId ?? null,
     convertedTravelSlug: row.convertedTravel?.slug ?? null,
+    remindersEnabled: row.remindersEnabled !== false,
     createdAt: new Date(row.createdAt).toISOString(),
     updatedAt: new Date(row.updatedAt).toISOString(),
   }
@@ -255,6 +261,7 @@ export function buildPlanUpdateData(patch: UpdatePlanPatch): Prisma.SpaceTravelP
   if (patch.note !== undefined) data.note = patch.note
   if (patch.status !== undefined) data.status = patch.status
   if (patch.visibility !== undefined) data.visibility = patch.visibility
+  if (patch.remindersEnabled !== undefined) data.remindersEnabled = patch.remindersEnabled
   if (patch.importedCount !== undefined) data.importedCount = patch.importedCount
   if (patch.tasks !== undefined) data.tasks = toJsonTasks(patch.tasks)
   if (patch.planMeta !== undefined) {
@@ -282,6 +289,7 @@ export class PrismaSpacePlanRepository {
         note: input.note,
         status: input.status,
         visibility: input.visibility ?? 'SPACE',
+        remindersEnabled: input.remindersEnabled !== false,
         importedFromTravelId: input.importedFromTravelId ?? null,
         importedFromTitle: input.importedFromTitle ?? null,
         tasks: toJsonTasks(input.tasks),

@@ -117,6 +117,8 @@ export function SpacePlanComposer({
   const [status, setStatus] = useState<PlanStatus>('PLANNING')
   /** 可见性：默认空间成员（与老计划行为一致）；公开后会进「其他人这样玩」推荐库 */
   const [visibility, setVisibility] = useState<'PRIVATE' | 'SPACE' | 'PUBLIC'>('SPACE')
+  /** 出发提醒：默认开；关掉后不再生成/发送 T-2/T-1/出发提醒（站内+本地+邮件） */
+  const [remindersEnabled, setRemindersEnabled] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   /**
@@ -137,6 +139,7 @@ export function SpacePlanComposer({
     setNote(plan?.note || '')
     setStatus(plan?.status || 'PLANNING')
     setVisibility((plan?.visibility || 'SPACE') as 'PRIVATE' | 'SPACE' | 'PUBLIC')
+    setRemindersEnabled(plan?.remindersEnabled !== false)
     const meta = (plan?.planMeta ?? null) as Record<string, unknown> | null
     setDepartureCity(planDepartureCityOf(meta))
     setTransportMode(planTransportModeOf(meta?.transportMode) ?? '')
@@ -262,6 +265,7 @@ export function SpacePlanComposer({
       transportMode: planTransportModeOf(transportMode) ?? undefined,
       // 可见性：新建与编辑都写（公开后计划会进入同城推荐库）
       visibility,
+      remindersEnabled,
       // 来自公开计划的一键导入：服务端据此给源计划 importedCount +1（作者正反馈）
       ...(importedFromPlanId != null ? { importedFromPlanId } : {}),
       ...(importedFromTravelId != null ? { importedFromTravelId } : {}),
@@ -714,6 +718,18 @@ export function SpacePlanComposer({
                 onChange={(e) => setEndDate(e.target.value)}
               />
             </div>
+            <label className="mt-2.5 flex items-center gap-2.5 rounded-[12px] bg-[var(--ui-space-accent-soft)]/50 px-3 py-2">
+              <input
+                type="checkbox"
+                checked={remindersEnabled}
+                onChange={(event) => setRemindersEnabled(event.target.checked)}
+                className="h-4 w-4"
+              />
+              <span className="min-w-0">
+                <span className="block text-[12px] font-medium text-[var(--m-text)]">出发提醒</span>
+                <span className="block text-[11px] text-[var(--m-muted)]">出发前 2 天、1 天和当天提醒你准备出发</span>
+              </span>
+            </label>
           </SpaceSheetGroup>
 
 

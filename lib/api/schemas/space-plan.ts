@@ -61,6 +61,8 @@ export const CreateSpacePlanSchema = z.object({
   note: z.string().max(5000, '备注最多 5000 个字符').nullable().optional(),
   status: PlanStatusSchema.optional(),
   visibility: PlanVisibilitySchema.optional(),
+  /** 出发提醒开关（默认开） */
+  remindersEnabled: z.boolean().optional(),
   /** 来自「一键导入」的源计划 id（创建成功后给源计划 importedCount +1） */
   importedFromPlanId: z.coerce.number().int().positive().optional().nullable(),
   /** 来自「一键导入」的旅行圈公开旅行 id（来源追溯 + 旅行作者计数） */

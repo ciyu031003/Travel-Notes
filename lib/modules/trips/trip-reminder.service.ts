@@ -1,6 +1,8 @@
 import { prisma } from '@/lib/db'
 import { logger } from '@/lib/infrastructure/logger'
+import { sendMail } from '@/lib/infrastructure/mailer'
 import { toYmd, ymdDiff, ymdInTimeZone } from './trip-phase'
+import { addDaysYmd, DEFAULT_TIMEZONE, planTimezoneOf, zonedWallTimeToUtc } from './trip-time'
 import type { TripReminderKind } from '@prisma/client'
 
 /**
@@ -12,7 +14,8 @@ import type { TripReminderKind } from '@prisma/client'
  * · 幂等：TripReminder 唯一键 + updateMany claim；重复跑不会重复发。
  */
 
-const DEFAULT_TIMEZONE = 'Asia/Shanghai'
+// 兼容旧调用/单测：纯时间工具已抽到 trip-time（客户端本地通知复用同一套）
+export { planTimezoneOf, zonedWallTimeToUtc } from './trip-time'
 
 interface PlanReminderSource {
   id: number
@@ -25,63 +28,6 @@ interface PlanReminderSource {
   remindersEnabled: boolean
   createdById: number | null
   planMeta: unknown
-}
-
-function parsePlanMeta(value: unknown): Record<string, unknown> {
-  if (!value) return {}
-  if (typeof value === 'string') {
-    try {
-      const parsed = JSON.parse(value) as unknown
-      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {}
-    } catch {
-      return {}
-    }
-  }
-  return typeof value === 'object' ? (value as Record<string, unknown>) : {}
-}
-
-export function planTimezoneOf(plan: Pick<PlanReminderSource, 'planMeta'>): string {
-  const meta = parsePlanMeta(plan.planMeta)
-  const tz = typeof meta.timezone === 'string' ? meta.timezone.trim() : ''
-  return tz || DEFAULT_TIMEZONE
-}
-
-function addDaysYmd(ymd: string, days: number): string {
-  const [y, m, d] = ymd.split('-').map(Number)
-  const next = new Date(Date.UTC(y, m - 1, d) + days * 86400000)
-  return next.toISOString().slice(0, 10)
-}
-
-/** 某 IANA 时区在给定时刻的 UTC 偏移（分钟） */
-function offsetMinutesAt(date: Date, timeZone: string): number {
-  try {
-    const parts = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hour12: false,
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    }).formatToParts(date)
-    const get = (type: string) => Number(parts.find((part) => part.type === type)?.value || 0)
-    const hour = get('hour') === 24 ? 0 : get('hour')
-    const asUtc = Date.UTC(get('year'), get('month') - 1, get('day'), hour, get('minute'), get('second'))
-    return (asUtc - date.getTime()) / 60000
-  } catch {
-    return 8 * 60
-  }
-}
-
-/** 把「计划时区的墙上时间」转成 UTC Date */
-export function zonedWallTimeToUtc(ymd: string, hour: number, minute: number, timeZone: string): Date {
-  const [y, m, d] = ymd.split('-').map(Number)
-  const guess = Date.UTC(y, m - 1, d, hour, minute, 0)
-  const first = guess - offsetMinutesAt(new Date(guess), timeZone) * 60000
-  // DST 边界再校正一次
-  const second = guess - offsetMinutesAt(new Date(first), timeZone) * 60000
-  return new Date(second)
 }
 
 /** 用户收件人：计划创建者 + 空间 ACTIVE 成员（去重） */
@@ -260,6 +206,7 @@ export async function runDueTripReminders(options: { userId?: number; now?: Date
           space: { select: { slug: true } },
         },
       },
+      user: { select: { email: true } },
     },
   })
 
@@ -290,6 +237,13 @@ export async function runDueTripReminders(options: { userId?: number; now?: Date
           payload: { planId: row.planId, kind: row.kind, dayIndex },
         },
       })
+      // 邮件兜底：T-2/T-1 各发一封（SMTP 未配置时 sendMail 内部降级为日志）
+      if ((row.kind === 'T_MINUS_2' || row.kind === 'T_MINUS_1') && row.user?.email) {
+        const site = process.env.NEXT_PUBLIC_SITE_URL || 'https://travel-notes.yuanabd.cn'
+        void sendMail(row.user.email, title, body + '\n\n打开：' + site + planLink(row.plan.space?.slug ?? null, row.planId)).catch(
+          () => undefined,
+        )
+      }
       sent += 1
     } catch (error) {
       failed += 1
