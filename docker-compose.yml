@@ -131,6 +131,13 @@ services:
       COLLAB_SECRET: ${COLLAB_SECRET:-}
       # 前端拿 token 后连接的 WS 地址（生产经 nginx 同源反代：wss://<域名>/collab）
       COLLAB_WS_URL: ${COLLAB_WS_URL:-}
+      # ===== V3 行程生命周期 / 提醒 =====
+      TRIP_CRON_SECRET: ${TRIP_CRON_SECRET:-}
+      TRIP_CRON_BASE_URL: ${TRIP_CRON_BASE_URL:-https://travel-notes.yuanabd.cn}
+      # Web Push（可选；未配置时站内/本地通知仍工作）
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@travel-notes.yuanabd.cn}
       # 媒体分片/转码临时目录根（默认 os.tmpdir()）。多副本时指向共享卷，
       # 否则「init 在副本 A、chunk 落到副本 B」会找不到会话目录。
       MEDIA_TMP_DIR: ${MEDIA_TMP_DIR:-}
