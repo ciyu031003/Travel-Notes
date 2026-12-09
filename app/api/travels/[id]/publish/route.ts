@@ -29,6 +29,8 @@ import { syncConvertedTravelMemoryVisibility } from '@/lib/modules/space/space-p
  */
 const PublishSchema = z.object({
   visibility: z.enum(['PUBLIC', 'SPACE', 'PRIVATE'], { message: '可见性不合法' }),
+  /** 有同行者时，公开前必须显式确认已征得同意 */
+  companionsConfirmed: z.boolean().optional(),
 })
 
 type Ctx = { params: Promise<{ id: string }> }
@@ -41,9 +43,30 @@ export const POST = withAuth(async (request, ctx, routeContext) => {
 
   const travel = await prisma.travel.findUnique({
     where: { id: travelId },
-    select: { id: true, spaceId: true, ownerId: true },
+    select: { id: true, spaceId: true, ownerId: true, companions: true, companionsConsentAt: true },
   })
   if (!travel) throw new ApiError('NOT_FOUND', '旅行不存在', 404)
+
+  const companions = Array.isArray(travel.companions)
+    ? travel.companions
+    : typeof travel.companions === 'string'
+      ? (() => {
+          try {
+            const parsed = JSON.parse(travel.companions as string)
+            return Array.isArray(parsed) ? parsed : []
+          } catch {
+            return []
+          }
+        })()
+      : []
+  if (
+    body.visibility === 'PUBLIC' &&
+    companions.length > 0 &&
+    body.companionsConfirmed !== true &&
+    !travel.companionsConsentAt
+  ) {
+    throw new ApiError('COMPANIONS_CONSENT_REQUIRED', '公开前请确认已征得同行者同意', 400)
+  }
 
   // —— 作者 / 空间 OWNER 才能改可见性 ——
   const isAuthor = ctx.userId != null && travel.ownerId != null && travel.ownerId === ctx.userId
@@ -79,6 +102,14 @@ export const POST = withAuth(async (request, ctx, routeContext) => {
     // 旅行可见性已经改完，回忆没同步上属于"部分完成"：如实返回 500 让前端重试（操作幂等）
     console.error('[publish] 计划生成的回忆可见性同步失败:', (error as Error)?.message)
     throw new ApiError('PUBLISH_FAILED', '可见性已更新，但回忆同步失败，请重试', 500)
+  }
+
+  // published 以「旅行圈投影是否真的存在」为准，而不是只回显请求参数：
+  // updateTravel 的 TravelPost 同步是旁路（失败只记日志），这里如实告诉前端结果。
+  if (body.visibility === 'PUBLIC' && body.companionsConfirmed === true) {
+    await prisma.travel
+      .update({ where: { id: travelId }, data: { companionsConsentAt: new Date() } })
+      .catch(() => undefined)
   }
 
   // published 以「旅行圈投影是否真的存在」为准，而不是只回显请求参数：

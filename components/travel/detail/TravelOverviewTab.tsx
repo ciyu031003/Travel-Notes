@@ -12,6 +12,7 @@ import { itineraryIconOf } from '@/lib/mobile/icon-system'
 import TripMapCard from '@/components/map/TripMapCard'
 import TravelPlacesSection from './TravelPlacesSection'
 import TravelLifecycleCard from './TravelLifecycleCard'
+import PlanUpdateSyncCard from './PlanUpdateSyncCard'
 import { dayFullLabel, formatMoney, formatTime, rangeDays } from './format'
 import type { ExpenseItem, TimelineDay, TravelInfoForDetail, ViewerPhotoLike } from './types'
 
@@ -109,6 +110,8 @@ export default function TravelOverviewTab({
         onGoTab={onGoTab}
         onReload={onReload}
       />
+
+      <PlanUpdateSyncCard travel={travel} onReload={onReload} />
 
       {travel.description && (
         <p className="px-0.5 text-[14px] leading-relaxed text-[var(--m-muted)]">{travel.description}</p>

@@ -38,6 +38,8 @@ export default function TravelLifecycleCard({
   const [busy, setBusy] = useState(false)
   const [publishTravel, setPublishTravel] = useState(travel.visibility === 'PUBLIC')
   const [publishPlan, setPublishPlan] = useState(travel.sourcePlanVisibility === 'PUBLIC')
+  const [companionsConfirmed, setCompanionsConfirmed] = useState(false)
+  const companions = Array.isArray(travel.companions) ? travel.companions : []
 
   const start = toYmd(travel.startDate)
   const end = toYmd(travel.endDate) || start
@@ -100,7 +102,10 @@ export default function TravelLifecycleCard({
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ visibility: publishTravel ? 'PUBLIC' : 'SPACE' }),
+        body: JSON.stringify({
+          visibility: publishTravel ? 'PUBLIC' : 'SPACE',
+          ...(companions.length > 0 ? { companionsConfirmed } : {}),
+        }),
       })
       const json = (await res.json().catch(() => ({}))) as { error?: string }
       if (!res.ok) throw new Error(json.error || '发布失败')
@@ -239,6 +244,9 @@ export default function TravelLifecycleCard({
           setPublishTravel={setPublishTravel}
           publishPlan={publishPlan}
           setPublishPlan={setPublishPlan}
+          companionsCount={companions.length}
+          companionsConfirmed={companionsConfirmed}
+          setCompanionsConfirmed={setCompanionsConfirmed}
           onSubmit={() => void publish()}
         />
       </>
@@ -257,6 +265,9 @@ function PublishSheet({
   setPublishTravel,
   publishPlan,
   setPublishPlan,
+  companionsCount,
+  companionsConfirmed,
+  setCompanionsConfirmed,
   onSubmit,
 }: {
   open: boolean
@@ -267,6 +278,9 @@ function PublishSheet({
   setPublishTravel: (value: boolean) => void
   publishPlan: boolean
   setPublishPlan: (value: boolean) => void
+  companionsCount: number
+  companionsConfirmed: boolean
+  setCompanionsConfirmed: (value: boolean) => void
   onSubmit: () => void
 }) {
   return (
@@ -302,7 +316,28 @@ function PublishSheet({
             <span className="block text-[11px] leading-4 text-[var(--m-muted)]">照片、感受会按各自可见性出现在旅行圈</span>
           </span>
         </label>
-        <Button onClick={onSubmit} loading={busy} className="w-full">
+        {companionsCount > 0 && (
+          <label className="flex items-start gap-3 rounded-[12px] bg-[var(--m-tone-sun-bg)] px-3 py-3">
+            <input
+              type="checkbox"
+              checked={companionsConfirmed}
+              onChange={(event) => setCompanionsConfirmed(event.target.checked)}
+              className="mt-0.5 h-4 w-4"
+            />
+            <span className="min-w-0">
+              <span className="block text-[13px] font-semibold text-[var(--m-text)]">已征得同行者同意</span>
+              <span className="block text-[11px] leading-4 text-[var(--m-muted)]">
+                共有 {companionsCount} 位同行者。公开照片和行程前，请确认他们同意展示。
+              </span>
+            </span>
+          </label>
+        )}
+        <Button
+          onClick={onSubmit}
+          loading={busy}
+          disabled={publishTravel && companionsCount > 0 && !companionsConfirmed}
+          className="w-full"
+        >
           保存公开设置
         </Button>
       </div>

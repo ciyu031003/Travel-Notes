@@ -2,6 +2,7 @@ import { prisma } from '@/lib/db'
 import { logger } from '@/lib/infrastructure/logger'
 import { sendMail } from '@/lib/infrastructure/mailer'
 import { sendPushToUser } from './push.service'
+import { weatherSummaryForPlan } from './weather.service'
 import { toYmd, ymdDiff, ymdInTimeZone } from './trip-phase'
 import { addDaysYmd, DEFAULT_TIMEZONE, planTimezoneOf, zonedWallTimeToUtc } from './trip-time'
 import type { TripReminderKind } from '@prisma/client'
@@ -225,7 +226,11 @@ export async function runDueTripReminders(options: { userId?: number; now?: Date
       const payload = (row.payload || {}) as { dayIndex?: number | null }
       const dayIndex = typeof payload.dayIndex === 'number' ? payload.dayIndex : null
       const title = reminderTitle(row.kind, row.plan.title, dayIndex)
-      const body = reminderBody(row.kind, row.plan as unknown as PlanReminderSource, startYmd, endYmd)
+      let body = reminderBody(row.kind, row.plan as unknown as PlanReminderSource, startYmd, endYmd)
+      if (row.kind === 'T_MINUS_1') {
+        const weather = await weatherSummaryForPlan(row.planId).catch(() => null)
+        if (weather) body += ' ' + weather + '。'
+      }
       await prisma.notification.create({
         data: {
           userId: row.userId,

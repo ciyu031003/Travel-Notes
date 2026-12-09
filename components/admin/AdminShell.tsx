@@ -6,7 +6,7 @@ import { useRouter, usePathname } from 'next/navigation'
 import Link from 'next/link'
 import {
   Menu, X, Home, CalendarDays, Sparkles, MapPin, Images, Users, ShieldCheck,
-  Settings, LogOut, FileText, Heart, ExternalLink, Loader2, MessageCircle, Compass,
+  Settings, LogOut, FileText, Heart, ExternalLink, Loader2, MessageCircle, Compass, BarChart3,
 } from 'lucide-react'
 import BrandLogo from '@/components/brand/BrandLogo'
 import { Icon } from '@/components/mobile/Icon'
@@ -30,6 +30,7 @@ export const ADMIN_NAV: AdminNavItem[] = [
   { href: '/admin/anniversaries', label: '纪念日管理', icon: Heart, color: 'text-travel-accent dark:text-travel-accentSoft' },
   { href: '/admin/spaces', label: '空间管理', icon: Users, color: 'text-travel-accentSoft dark:text-travel-bloom' },
   { href: '/admin/social', label: '社交管理', icon: MessageCircle, color: 'text-travel-accent dark:text-travel-accentSoft' },
+  { href: '/admin/trips', label: '旅程指标', icon: BarChart3, color: 'text-travel-accentStrong dark:text-travel-accentSoft' },
   { href: '/admin/audit', label: '审计日志', icon: ShieldCheck, color: 'text-travel-accentSoft dark:text-travel-bloom' },
   { href: '/timeline', label: '时间线', icon: CalendarDays, color: 'text-travel-accent dark:text-travel-accentSoft' },
   { href: '/', label: '回到首页', icon: Home, color: 'text-travel-ink/60 dark:text-shell-muted' },
@@ -46,6 +47,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/admin/audit': '审计日志',
   '/admin/spaces': '空间管理',
   '/admin/social': '社交管理',
+  '/admin/trips': '旅程指标',
   '/admin/settings': '账号设置',
   '/admin/change-password': '修改密码',
   '/admin/setup': '初始化',
