@@ -4,6 +4,7 @@ import { withAuth } from '@/lib/api/handler'
 import { parseOptionalBody } from '@/lib/api/schemas/common'
 import { requireUserId } from '@/lib/modules/social/social-route-utils'
 import { listNotifications, markNotificationsRead } from '@/lib/modules/social/social.service'
+import { runDueTripReminders } from '@/lib/modules/trips/trip-reminder.service'
 import { MarkNotificationsReadSchema } from '@/lib/api/schemas/social'
 
 export const dynamic = 'force-dynamic'
@@ -14,6 +15,8 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url)
     const { page, pageSize } = getPaginationFromSearchParams(searchParams, 20)
+    // V3：读通知时兜底发送到期的行程提醒（cron 漏跑/App 刚打开）
+    await runDueTripReminders({ userId }).catch(() => undefined)
     return ok(await listNotifications(userId, page, pageSize))
   } catch (e: any) {
     console.error('[GET /api/social/notifications]', e?.message || e)

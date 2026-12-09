@@ -748,7 +748,19 @@ export async function listNotifications(userId: number, page?: number, pageSize?
     take: ps,
     include: { actor: { select: { id: true, username: true, nickname: true, avatarUrl: true, accountId: true } } },
   })
-  const data = rows.map((r) => ({ id: r.id, type: r.type, refType: r.refType, refId: r.refId, read: r.read, createdAt: iso(r.createdAt), actor: serializeAuthor(r.actor) }))
+  const data = rows.map((r) => ({
+    id: r.id,
+    type: r.type,
+    refType: r.refType,
+    refId: r.refId,
+    read: r.read,
+    createdAt: iso(r.createdAt),
+    title: r.title ?? null,
+    body: r.body ?? null,
+    link: r.link ?? null,
+    payload: r.payload ?? null,
+    actor: serializeAuthor(r.actor),
+  }))
   const unread = await prisma.notification.count({ where: { userId, read: false } })
   return { data, total, unread, page: p, pageSize: ps, hasMore: p * ps < total }
 }

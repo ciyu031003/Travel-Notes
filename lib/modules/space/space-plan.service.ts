@@ -46,6 +46,7 @@ import {
 } from './space-plan-collab.repository'
 import { spacePlanCollabService, buildPlanMeta } from './space-plan-collab.service'
 import { SpacePlanNotFoundError } from './space-plan-errors'
+import { cancelPlanReminders, schedulePlanReminders } from '../trips/trip-reminder.service'
 import { buildItinerary, type PlanEngineItinerary, type PlanItemKind } from './plan-engine'
 import {
   PLAN_TRANSPORT_MODE_LABEL,
@@ -60,7 +61,7 @@ const DEST_MAX = 200
 const NOTE_MAX = 5000
 const TASKS_MAX = 100
 const TASK_TEXT_MAX = 120
-const STATUSES: SpacePlanStatus[] = ['PLANNING', 'CONFIRMED', 'DONE']
+const STATUSES: SpacePlanStatus[] = ['PLANNING', 'CONFIRMED', 'ONGOING', 'DONE']
 const TASK_KINDS: PlanTaskKind[] = ['TODO', 'PACK', 'PLACE']
 
 /**
@@ -761,6 +762,9 @@ export class SpacePlanService {
       },
     }).catch(() => {})
 
+    // 已敲定/有日期的计划：生成出发提醒（失败不影响创建）
+    await schedulePlanReminders(id).catch(() => undefined)
+
     const plan = await this.loadPlan(spaceId, id)
     return {
       plan,
@@ -850,6 +854,11 @@ export class SpacePlanService {
       },
     }).catch(() => {})
 
+    // 改期/改状态/改标题/改可见性：重排未发送提醒
+    if (['startDate', 'endDate', 'status', 'visibility', 'title', 'remindersEnabled'].some((key) => key in patch)) {
+      await schedulePlanReminders(planId).catch(() => undefined)
+    }
+
     return this.loadPlan(spaceId, planId)
   }
 
@@ -864,6 +873,7 @@ export class SpacePlanService {
         throw new SpaceAccessError('只有空间主人或计划发起人可以删除该计划')
       }
     }
+    await cancelPlanReminders(planId).catch(() => undefined)
     await this.repo.remove(planId)
     await writeAuditLog({
       username: actor.username,

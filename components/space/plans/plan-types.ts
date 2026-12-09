@@ -16,13 +16,14 @@ import {
   CheckCircle2,
   Clock,
   MapPin,
+  Plane,
   ShoppingBag,
   Sparkles,
   type BadgeTone,
 } from '@/lib/mobile/icon-system'
 import type { PlanRecord } from '@/lib/client/plan-collab-types'
 
-export type PlanStatus = 'PLANNING' | 'CONFIRMED' | 'DONE'
+export type PlanStatus = 'PLANNING' | 'CONFIRMED' | 'ONGOING' | 'DONE'
 export type PlanVisibility = 'PRIVATE' | 'SPACE' | 'PUBLIC'
 export type PlanTaskKind = 'TODO' | 'PACK' | 'PLACE'
 
@@ -46,22 +47,25 @@ export type SpacePlan = PlanRecord
 export const PLAN_STATUS_LABELS: Record<PlanStatus, string> = {
   PLANNING: '规划中',
   CONFIRMED: '已敲定',
+  ONGOING: '进行中',
   DONE: '已完成',
 }
 
 export const PLAN_STATUS_TONES: Record<PlanStatus, BadgeTone> = {
   PLANNING: 'accent',
   CONFIRMED: 'sun',
+  ONGOING: 'accent',
   DONE: 'neutral',
 }
 
 export const PLAN_STATUS_ICONS: Record<PlanStatus, LucideIcon> = {
   PLANNING: Clock,
   CONFIRMED: CheckCircle2,
+  ONGOING: Plane,
   DONE: Sparkles,
 }
 
-export const PLAN_STATUSES: PlanStatus[] = ['PLANNING', 'CONFIRMED', 'DONE']
+export const PLAN_STATUSES: PlanStatus[] = ['PLANNING', 'CONFIRMED', 'ONGOING', 'DONE']
 
 /** 计划可见性选项（文案与旅行可见性保持一致，用户不用学第二套） */
 export const PLAN_VISIBILITIES: { value: PlanVisibility; label: string; hint: string }[] = [

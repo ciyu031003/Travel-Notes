@@ -70,10 +70,16 @@ export default function NotificationsList() {
     REPLY: '回复了你的评论',
     FAVORITE: '收藏了你的旅行',
     FOLLOW: '关注了你',
+    PLAN_REMINDER: '行程提醒',
+    TRIP_ONGOING: '旅程已开始',
+    TRIP_WRAP_UP: '旅程待收尾',
+    PUBLISH_PROMPT: '可以公开这段旅程了',
+    PLAN_IMPORTED: '行程被复制',
   }
 
   const targetHref = (n: any) => {
-    // 通知里的关联对象可能已删除（refId 为空）→ 退回旅行圈首页，不跳 /circle/undefined
+    // 行程提醒/系统通知自带深链；社交通知按 refType 推
+    if (n.link) return n.link
     if (n.refType === 'User') return circleUserHref(n.refId) ?? '/circle'
     return n.refType === 'TravelPost' ? circlePostHref(n.refId) ?? '/circle' : '/circle'
   }
@@ -128,12 +134,27 @@ export default function NotificationsList() {
                   onClick={() => void hapticLight()}
                   className="m-pressable flex items-start gap-3 px-4 py-3.5 transition-colors active:bg-[var(--m-surface-2)]"
                 >
-                  <SocialAvatar name={name} avatarUrl={n.actor?.avatarUrl} size={36} />
+                  {n.actor ? (
+                    <SocialAvatar name={name} avatarUrl={n.actor?.avatarUrl} size={36} />
+                  ) : (
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--m-surface-2)] text-[var(--ui-social-accent)]">
+                      <Bell size={18} aria-hidden="true" />
+                    </span>
+                  )}
                   <span className="min-w-0 flex-1">
                     <span className="m-body block leading-relaxed text-[var(--ui-social-muted)]">
-                      <span className="font-semibold text-[var(--ui-social-text)]">{name}</span>{' '}
-                      {typeLabel[n.type] || '与你互动'}
+                      {n.title ? (
+                        <span className="font-semibold text-[var(--ui-social-text)]">{n.title}</span>
+                      ) : (
+                        <>
+                          <span className="font-semibold text-[var(--ui-social-text)]">{name}</span>{' '}
+                          {typeLabel[n.type] || '与你互动'}
+                        </>
+                      )}
                     </span>
+                    {n.body ? (
+                      <span className="m-caption mt-0.5 block leading-relaxed text-[var(--ui-social-muted)]">{n.body}</span>
+                    ) : null}
                     <span className="m-caption mt-0.5 block text-[var(--ui-social-faint)]">
                       {new Date(n.createdAt).toLocaleString('zh-CN')}
                     </span>

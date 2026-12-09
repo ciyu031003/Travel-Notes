@@ -40,6 +40,8 @@ export const PUBLIC_PATHS = [
   // 只放行这个**精确前缀**，端点内部用 x-collab-secret 常量时间比较自守卫（见
   // app/api/internal/plan-doc/[planId]/route.ts）；不要泛化成 /api/internal/*。
   '/api/internal/plan-doc',
+  // 行程生命周期 cron（V3）：只放行这一个精确路径；路由内用 x-trip-secret 常量时间校验。
+  '/api/internal/trip-lifecycle',
   '/api/uploads',
   '/uploads',
   '/_next',

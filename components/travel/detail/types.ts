@@ -60,6 +60,13 @@ export interface TravelInfoForDetail {
   startDate: string | null
   endDate: string | null
   status?: string
+  /** 归档时间（null = 未归档） */
+  confirmedAt?: string | null
+  /** 由计划转换而来：来源计划的 id/标题/空间/可见性（用于收尾时联动公开） */
+  sourcePlanId?: number | null
+  sourcePlanTitle?: string | null
+  sourcePlanSpaceId?: number | null
+  sourcePlanVisibility?: string | null
   contentHtml?: string
   tags?: string[] | null
   location: string | null

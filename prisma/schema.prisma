@@ -145,6 +145,7 @@ model User {
   followers         UserFollow[]   @relation("UserFollowers")
   notifications     Notification[] @relation("NotificationReceiver")
   notificationActed Notification[] @relation("NotificationActor")
+  tripReminders     TripReminder[] @relation("TripReminderReceiver")
   reports           Report[]
   blockedBy         UserBlock[]    @relation("UserBlocker")
   blockedUsers      UserBlock[]    @relation("UserBlocked")
@@ -361,6 +362,16 @@ enum NotificationType {
   FOLLOW
   /// 系统通知（v3.1 M3-B2：治理处理结果，如内容被下架）
   SYSTEM
+  /// 行程提醒（出发前/旅途中/收尾）
+  PLAN_REMINDER
+  /// 旅程自动进入进行中
+  TRIP_ONGOING
+  /// 旅程结束，提醒收尾
+  TRIP_WRAP_UP
+  /// 收尾后提醒公开分享
+  PUBLISH_PROMPT
+  /// 自己公开的行程被他人复制/导入
+  PLAN_IMPORTED
 }
 
 /// 举报状态
@@ -386,6 +397,8 @@ enum SpacePlanStatus {
   PLANNING
   /// 已敲定
   CONFIRMED
+  /// 进行中（到出发日自动推进；记录模式可写照片/花销/感受）
+  ONGOING
   /// 已完成（通常已转成旅行记录）
   DONE
 }
@@ -934,6 +947,13 @@ model Notification {
   refType   String           @db.VarChar(50)
   refId     Int
   read      Boolean          @default(false) @map("isRead")
+  /// 行程/系统通知的标题与正文；社交通知仍走 type 映射
+  title     String?          @db.VarChar(200)
+  body      String?          @db.Text
+  /// 点击通知要去的站内深链（相对路径）；空 = 按 refType 推
+  link      String?          @db.VarChar(500)
+  /// 附加数据（planId/travelId/phase 等），前端/统计可用
+  payload   Json?
   createdAt DateTime         @default(now()) @db.Timestamp(3)
 
   user  User  @relation("NotificationReceiver", fields: [userId], references: [id], onDelete: Cascade)
@@ -941,6 +961,37 @@ model Notification {
 
   @@index([userId, read, createdAt])
   @@index([actorId])
+}
+
+/// 行程提醒（出发前/旅途中/收尾）：到点由 cron 或读时兜底发送
+model TripReminder {
+  id        Int              @id @default(autoincrement())
+  planId    Int
+  userId    Int
+  kind      TripReminderKind
+  /// 计划时区下的发送时刻（UTC 存储）
+  fireAt    DateTime         @db.Timestamp(3)
+  sentAt    DateTime?        @db.Timestamp(3)
+  channel   String           @default("IN_APP") @db.VarChar(20)
+  payload   Json?
+  lastError String?          @db.Text
+  createdAt DateTime         @default(now()) @db.Timestamp(3)
+
+  plan SpaceTravelPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  user User            @relation("TripReminderReceiver", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, userId, kind, fireAt])
+  @@index([fireAt, sentAt])
+  @@index([userId, fireAt])
+}
+
+enum TripReminderKind {
+  T_MINUS_2
+  T_MINUS_1
+  START
+  DAILY
+  END
+  WRAP_UP
 }
 
 /// 举报（社交治理）
@@ -1061,6 +1112,10 @@ model SpaceTravelPlan {
   visibility        Visibility      @default(SPACE)
   /// 计划封面媒体 id（P2 接入上传；复用 Media 体系，转换时写入 Travel.coverMediaId）
   coverMediaId      Int?
+  /// 行程提醒开关（默认开；用户可在计划里关掉自己的提醒）
+  remindersEnabled  Boolean         @default(true)
+  /// 最近一次公开到旅行圈/推荐库的时间（null = 没公开过）
+  publishedAt       DateTime?
   /// Yjs 文档修订号：实时服务每次成功提交 plan-doc 后 +1（与 SpacePlanDoc.revision 一致）
   docRevision       Int             @default(0)
   /// 计划级乐观锁版本（PATCH 必须带 version；不一致 → 409 + 当前行）
@@ -1075,6 +1130,7 @@ model SpaceTravelPlan {
   doc             SpacePlanDoc?
   events          SpacePlanEvent[]
   presence        SpacePlanPresence[]
+  reminders       TripReminder[]
 
   @@index([spaceId, status])
   @@index([spaceId, startDate])

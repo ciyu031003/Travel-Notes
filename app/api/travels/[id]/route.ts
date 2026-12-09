@@ -4,6 +4,8 @@ import { requireAuth } from '@/lib/auth-middleware'
 import { travelService } from '@/lib/modules/travel/space-travel.service'
 import { ApiError } from '@/lib/api-response'
 import { withAuth, parseBody } from '@/lib/api/handler'
+import { syncTravelLifecycle } from '@/lib/modules/trips/trip-lifecycle.service'
+import { prisma } from '@/lib/db'
 
 /** 前台编辑旅行的请求体（P1-17）：字段与 travelService.updateTravel 的入参对齐 */
 const UpdateTravelSchema = z.object({
@@ -35,8 +37,16 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
     return NextResponse.json({ error: '无效的旅行 ID' }, { status: 400 })
   }
   try {
+    // V3：打开记录时兜底把“已到出发日”的旅行置为进行中
+    await syncTravelLifecycle(travelId).catch(() => undefined)
     const travel = await travelService.getTravel(auth.username, travelId)
-    return NextResponse.json({ travel })
+    const sourcePlan = await prisma.spaceTravelPlan
+      .findFirst({
+        where: { convertedTravelId: travelId },
+        select: { id: true, title: true, visibility: true, spaceId: true },
+      })
+      .catch(() => null)
+    return NextResponse.json({ travel, sourcePlan })
   } catch (error: any) {
     return NextResponse.json({ error: error.message || '获取失败' }, { status: 403 })
   }

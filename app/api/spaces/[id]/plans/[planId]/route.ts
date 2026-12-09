@@ -4,6 +4,8 @@ import { parseIdParam, parseOptionalBody } from '@/lib/api/schemas/common'
 import { UpdateSpacePlanSchema } from '@/lib/api/schemas/space-plan'
 import { spacePlanService } from '@/lib/modules/space/space-plan.service'
 import { spacePlanCollabService } from '@/lib/modules/space/space-plan-collab.service'
+import { syncPlanLifecycle } from '@/lib/modules/trips/trip-lifecycle.service'
+import { runDueTripReminders } from '@/lib/modules/trips/trip-reminder.service'
 import { planApiError, planWriteError } from '../_errors'
 
 /**
@@ -21,6 +23,9 @@ export const GET = withAuth(async (_request, ctx, routeContext) => {
   const spaceId = parseIdParam(id, '空间 ID')
   const planId = parseIdParam(rawPlanId, '计划 ID')
   try {
+    // V3：读时兜底推进「出发日 → 进行中 + 自动建档」；提醒也顺手发一次
+    await syncPlanLifecycle(planId).catch(() => undefined)
+    await runDueTripReminders({ userId: ctx.userId ?? undefined }).catch(() => undefined)
     const detail = await spacePlanCollabService.getPlanDetail(
       { username: ctx.username || '', userId: ctx.userId ?? null },
       spaceId,

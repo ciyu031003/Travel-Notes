@@ -8,7 +8,7 @@ import { z } from 'zod'
 import { NullableDateStringSchema, IdSchema } from './common'
 import { PlanEngineInputSchema } from './space-plan-item'
 
-export const PlanStatusSchema = z.enum(['PLANNING', 'CONFIRMED', 'DONE'], { message: '计划状态不合法' })
+export const PlanStatusSchema = z.enum(['PLANNING', 'CONFIRMED', 'ONGOING', 'DONE'], { message: '计划状态不合法' })
 
 /** 计划可见性：PRIVATE 仅自己 / SPACE 空间成员 / PUBLIC 公开（会进入同城计划推荐库） */
 export const PlanVisibilitySchema = z.enum(['PRIVATE', 'SPACE', 'PUBLIC'], { message: '可见性不合法' })

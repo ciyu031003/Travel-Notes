@@ -43,6 +43,7 @@ import {
   usePlanStore,
 } from './plan-collab-context'
 import { PlanOverviewHero } from './PlanOverviewHero'
+import { PlanLifecycleBanner } from './PlanLifecycleBanner'
 import { PlanDayTabs } from './PlanDayTabs'
 import { PlanDayTimeline } from './PlanDayTimeline'
 import PlanRoutePanel from './PlanRoutePanel'
@@ -424,6 +425,7 @@ function PlanDetailBody({
       <div className="m-gutter pt-2">
         <SpaceReveal>
           <PlanOverviewHero canEdit={canEdit} members={members} onEdit={() => setComposerOpen(true)} />
+          <PlanLifecycleBanner plan={plan} />
         </SpaceReveal>
 
         {days.length === 0 ? (

@@ -3,6 +3,7 @@ import { prisma } from '@/lib/db'
 import { ApiError } from '@/lib/api-response'
 import { guardTravelWrite } from '@/lib/modules/travel/api-guard'
 import { asApiErrorFromResponse, parseIdParam, withRouteErrors } from '@/lib/api/schemas/common'
+import { cancelPlanReminders } from '@/lib/modules/trips/trip-reminder.service'
 
 export const dynamic = 'force-dynamic'
 
@@ -34,8 +35,24 @@ export const POST = withRouteErrors(async (request, routeContext) => {
   if (!current) throw new ApiError('NOT_FOUND', '旅行不存在', 404)
 
   const confirmedAt = current.confirmedAt ?? new Date()
-  if (!current.confirmedAt) {
-    await prisma.travel.update({ where: { id: travelId }, data: { confirmedAt }, select: { id: true } })
-  }
-  return NextResponse.json({ success: true, confirmedAt: confirmedAt.toISOString() })
+  const result = await prisma.$transaction(async (tx) => {
+    // 归档 = 记录完成：confirmedAt 是归档锚点，status 同步 COMPLETED（老数据也补齐）
+    await tx.travel.update({
+      where: { id: travelId },
+      data: { confirmedAt, status: 'COMPLETED' },
+      select: { id: true },
+    })
+    // 关联计划同步 DONE（V3：计划/记录同一条生命周期）
+    const plan = await tx.spaceTravelPlan.findFirst({
+      where: { convertedTravelId: travelId },
+      select: { id: true },
+    })
+    if (plan) {
+      await tx.spaceTravelPlan.update({ where: { id: plan.id }, data: { status: 'DONE' } })
+    }
+    return { planId: plan?.id ?? null }
+  })
+
+  if (result.planId != null) await cancelPlanReminders(result.planId).catch(() => undefined)
+  return NextResponse.json({ success: true, confirmedAt: confirmedAt.toISOString(), planId: result.planId })
 })

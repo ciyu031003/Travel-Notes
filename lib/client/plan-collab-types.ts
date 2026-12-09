@@ -8,7 +8,7 @@
 
 import type { PlanItemDetail } from '@/lib/modules/space/plan-item-detail.types'
 
-export type PlanStatus = 'PLANNING' | 'CONFIRMED' | 'DONE'
+export type PlanStatus = 'PLANNING' | 'CONFIRMED' | 'ONGOING' | 'DONE'
 /** 计划可见性：PRIVATE 仅自己 / SPACE 空间成员 / PUBLIC 公开（进入同城计划推荐库） */
 export type PlanVisibility = 'PRIVATE' | 'SPACE' | 'PUBLIC'
 export type PlanTaskKind = 'TODO' | 'PACK' | 'PLACE'

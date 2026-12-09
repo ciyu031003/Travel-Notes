@@ -11,6 +11,7 @@ import type { ExpenseDeckData } from '@/lib/expense-card/types'
 import { itineraryIconOf } from '@/lib/mobile/icon-system'
 import TripMapCard from '@/components/map/TripMapCard'
 import TravelPlacesSection from './TravelPlacesSection'
+import TravelLifecycleCard from './TravelLifecycleCard'
 import { dayFullLabel, formatMoney, formatTime, rangeDays } from './format'
 import type { ExpenseItem, TimelineDay, TravelInfoForDetail, ViewerPhotoLike } from './types'
 
@@ -27,6 +28,7 @@ export default function TravelOverviewTab({
   photos,
   onOpenViewer,
   onGoTab,
+  onReload,
 }: {
   travel: TravelInfoForDetail
   days: TimelineDay[]
@@ -34,6 +36,7 @@ export default function TravelOverviewTab({
   photos: ViewerPhotoLike[]
   onOpenViewer: (photos: ViewerPhotoLike[], index: number) => void
   onGoTab: (tab: 'itinerary' | 'album' | 'expense') => void
+  onReload: () => void
 }) {
   const daysCount = rangeDays(travel.startDate, travel.endDate)
   const itineraryCount = days.reduce((s, d) => s + d.itinerary.length, 0)
@@ -97,6 +100,16 @@ export default function TravelOverviewTab({
 
   return (
     <div className="space-y-5 pb-4">
+      <TravelLifecycleCard
+        travel={travel}
+        itineraryCount={itineraryCount}
+        memoryCount={memoryCount}
+        photoCount={photos.length}
+        expenseCount={expenseState?.expenses.length ?? 0}
+        onGoTab={onGoTab}
+        onReload={onReload}
+      />
+
       {travel.description && (
         <p className="px-0.5 text-[14px] leading-relaxed text-[var(--m-muted)]">{travel.description}</p>
       )}

@@ -10,7 +10,7 @@ import { prisma } from '../../db'
 // 需要 Prisma.DbNull（JSON 列置空）作为运行时值，故不用 type-only import
 import { Prisma } from '@prisma/client'
 
-export type SpacePlanStatus = 'PLANNING' | 'CONFIRMED' | 'DONE'
+export type SpacePlanStatus = 'PLANNING' | 'CONFIRMED' | 'ONGOING' | 'DONE'
 /** 计划可见性（与 Travel/Memory 同三档） */
 export type PlanVisibility = 'PRIVATE' | 'SPACE' | 'PUBLIC'
 export type PlanTaskKind = 'TODO' | 'PACK' | 'PLACE'

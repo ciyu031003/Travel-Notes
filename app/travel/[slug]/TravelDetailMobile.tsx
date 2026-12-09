@@ -644,6 +644,7 @@ export default function TravelDetailMobile({
               photos={allPhotos}
               onOpenViewer={(photos, index) => setViewer({ photos: photos as ViewerPhoto[], index })}
               onGoTab={setTab}
+              onReload={onEditReload}
             />
           )
         )}

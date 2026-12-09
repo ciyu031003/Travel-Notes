@@ -31,6 +31,9 @@ const {
   requireAuthMock: vi.fn(),
   prismaMock: {
     travel: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
+    spaceTravelPlan: { findFirst: vi.fn(), update: vi.fn() },
+    tripReminder: { deleteMany: vi.fn() },
+    $transaction: vi.fn(),
   },
   addDayMock: vi.fn(),
   addExpenseMock: vi.fn(),
@@ -187,12 +190,25 @@ describe('POST /api/travels/[id]/confirm（无 body，仅路径 id）', () => {
   it('合法 id → 200 且首次归档写入 confirmedAt', async () => {
     prismaMock.travel.findUnique.mockResolvedValue({ confirmedAt: null })
     prismaMock.travel.update.mockResolvedValue({ id: 7 })
+    prismaMock.spaceTravelPlan.findFirst.mockResolvedValue(null)
+    prismaMock.$transaction.mockImplementation(async (callback: (tx: typeof prismaMock) => unknown) => callback(prismaMock))
     const res = await confirmPOST(new NextRequest('http://example.com/api/travels/7/confirm', { method: 'POST' }), travelCtx)
     expect(res.status).toBe(200)
     const body = await res.json()
     expect(body.success).toBe(true)
     expect(typeof body.confirmedAt).toBe('string')
     expect(prismaMock.travel.update).toHaveBeenCalledOnce()
+  })
+
+  it('归档时关联计划同步 DONE', async () => {
+    prismaMock.travel.findUnique.mockResolvedValue({ confirmedAt: null })
+    prismaMock.travel.update.mockResolvedValue({ id: 7 })
+    prismaMock.spaceTravelPlan.findFirst.mockResolvedValue({ id: 9 })
+    prismaMock.spaceTravelPlan.update.mockResolvedValue({ id: 9 })
+    prismaMock.$transaction.mockImplementation(async (callback: (tx: typeof prismaMock) => unknown) => callback(prismaMock))
+    const res = await confirmPOST(new NextRequest('http://example.com/api/travels/7/confirm', { method: 'POST' }), travelCtx)
+    expect(res.status).toBe(200)
+    expect(prismaMock.spaceTravelPlan.update).toHaveBeenCalledWith({ where: { id: 9 }, data: { status: 'DONE' } })
   })
 })
 

@@ -52,6 +52,15 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
   const canView = snapshot ? await canViewResource('Travel', snapshot, userId).catch(() => false) : true
   // 归属空间：详情页据此展示「仅自己 / 某个空间」，并决定是否给出「移入空间」入口
   const spaceInfo = travel ? await getTravelSpaceInfo(travel.id, userId).catch(() => null) : null
+  // 由计划转换而来：带出来源计划，收尾/公开时可以一键联动
+  const sourcePlan = travel
+    ? await prisma.spaceTravelPlan
+        .findFirst({
+          where: { convertedTravelId: travel.id },
+          select: { id: true, title: true, spaceId: true, visibility: true },
+        })
+        .catch(() => null)
+    : null
 
   /**
    * 详情页相册图片来源。
@@ -80,6 +89,11 @@ export async function GET(_request: Request, { params }: { params: Promise<{ slu
           // endDate 必须下发：编辑表单要回填完整区间，只给 startDate 会把区间悄悄截成 1 天
           endDate: travel.endDate,
           status: travel.status,
+          confirmedAt: (travel as { confirmedAt?: Date | null }).confirmedAt ?? null,
+          sourcePlanId: sourcePlan?.id ?? null,
+          sourcePlanTitle: sourcePlan?.title ?? null,
+          sourcePlanSpaceId: sourcePlan?.spaceId ?? null,
+          sourcePlanVisibility: sourcePlan?.visibility ? String(sourcePlan.visibility) : null,
           contentHtml: travel.contentHtml,
           tags: travel.tags,
           location: travel.location,
