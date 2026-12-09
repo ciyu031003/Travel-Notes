@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.31.0：V3 旅程生命周期（出发提醒/自动进行中/记录模式/收尾公开/一键复制）与 Web Push、日历导出。',
+    changelog: process.env.APP_CHANGELOG || '1.31.1：天气提醒、同行者公开确认、计划→记录增量同步、旅程指标看板。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
