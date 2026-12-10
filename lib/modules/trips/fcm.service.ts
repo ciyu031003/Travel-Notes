@@ -35,7 +35,8 @@ function fcmFetch(url: string, init: RequestInit): Promise<Response> {
   if (!proxy) return fetch(url, init)
   try {
     if (proxyAgent === undefined) proxyAgent = new ProxyAgent(proxy)
-    return undiciFetch(url, { ...(init as never), dispatcher: proxyAgent }) as unknown as Promise<Response>
+    const options = { ...(init as Record<string, unknown>), dispatcher: proxyAgent }
+    return undiciFetch(url, options as never) as unknown as Promise<Response>
   } catch {
     return fetch(url, init)
   }
