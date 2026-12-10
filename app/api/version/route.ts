@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.31.3：地图选点支持景区列表直选，逆地理预算提升到 12 次，修复选多个景区提示次数用完；优化选点面板与筛选。',
+    changelog: process.env.APP_CHANGELOG || '1.31.4：新增账号注销、隐私政策/用户协议/帮助页与注册同意；UGC 支持举报评论与屏蔽用户；优化移动端设置与举报面板。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,
