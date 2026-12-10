@@ -1,4 +1,4 @@
-﻿node_modules
+node_modules
 # Keep environment variables out of version control
 .env
 
@@ -16,6 +16,11 @@ out/
 # Android 发布签名（密钥与密码，禁止提交）
 /android/keystore.properties
 /android/app/*.keystore
+# Firebase 客户端配置（每台构建机本地放置，禁止提交）
+/android/app/google-services.json
+/android/app/tiantu-release.json
+# Firebase 服务账号私钥（服务端发推送用，绝对禁止提交）
+/secrets/
 # 依赖、日志、缓存
 node_modules/
 npm-debug.log
