@@ -23,6 +23,7 @@ import { removeFeedCachePost } from '@/lib/modules/offline/social-feed-cache'
 import { circleUserHref, travelDetailHref } from '@/lib/routes'
 import { goBackOrHome } from '@/lib/navigation'
 import { MobilePageShell } from '@/components/mobile/MobilePageShell'
+import { BottomSheet } from '@/components/mobile/BottomSheet'
 
 interface PostDetailData {
   id: number
@@ -188,13 +189,27 @@ export default function PostDetail({ postId }: { postId: number }) {
   }, [])
 
 
+  const REPORT_REASONS = ['不当内容', '广告/引流', '侵犯隐私', '虚假信息', '其他'] as const
+
   const submitReport = async () => {
     if (!reportReason.trim() || reporting) return
     setReporting(true)
     try {
-      await fetch(apiUrl('/api/social/posts/' + postId + '/report'), { method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ reason: reportReason }) })
-      setShowReport(false); setReportReason('')
-    } catch {} finally { setReporting(false) }
+      const res = await fetch(apiUrl('/api/social/posts/' + postId + '/report'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: reportReason.trim() }),
+      })
+      if (!res.ok) throw new Error('report failed')
+      toast.success('举报已提交，我们会在 24 小时内处理')
+      setShowReport(false)
+      setReportReason('')
+    } catch {
+      toast.error('举报失败，请稍后重试')
+    } finally {
+      setReporting(false)
+    }
   }
 
   /**
@@ -595,25 +610,49 @@ export default function PostDetail({ postId }: { postId: number }) {
         */}
         {days.length > 0 && <TripDayList days={days} />}
 
-      {showReport && (
-        <div className="fixed inset-0 z-[70]">
-          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setShowReport(false)} />
-          <div className="absolute left-1/2 top-1/2 w-[90%] max-w-sm -translate-x-1/2 -translate-y-1/2 rounded-[1.6rem] bg-[var(--ui-social-surface)] p-5 ring-1 ring-[var(--ui-social-line)]">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-base font-semibold">举报该旅行</h3>
-              <button onClick={() => setShowReport(false)} className="text-[var(--ui-social-muted)] hover:text-[var(--ui-social-text)]"><Icon icon={X} size="sm" /></button>
-            </div>
-            <textarea value={reportReason} onChange={(e) => setReportReason(e.target.value)} placeholder="请填写举报原因（如不当内容/广告/侵犯隐私等）" rows={3} className="w-full rounded-xl bg-[var(--ui-social-bg)] px-3 py-2 text-[16px] text-[var(--ui-social-text)] outline-none ring-1 ring-[var(--ui-social-line)] focus-visible:ring-[var(--ui-social-accent)]" />
-            <button
-              onClick={submitReport}
-              disabled={reporting || !reportReason.trim()}
-              className="m-pressable mt-3 w-full rounded-full bg-[var(--ui-social-accent)] py-3 text-sm font-medium text-[var(--ui-social-on-accent)] transition-colors disabled:opacity-40"
-            >
-              {reporting ? '提交中…' : '提交举报'}
-            </button>
+      <BottomSheet open={showReport} onClose={() => setShowReport(false)} title="举报该旅行" scrim="strong">
+        <div className="space-y-4 pb-[calc(env(safe-area-inset-bottom)+8px)]">
+          <p className="text-[13px] leading-5 text-[var(--ui-social-muted)]">
+            请选择原因。恶意举报会伤害创作者，我们只会处理真实违规内容。
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {REPORT_REASONS.map((reason) => (
+              <button
+                key={reason}
+                type="button"
+                onClick={() => setReportReason(reason)}
+                className={cn(
+                  'min-h-10 rounded-full px-3.5 text-[13px] transition-colors',
+                  reportReason === reason
+                    ? 'bg-[var(--ui-social-accent)] text-[var(--ui-social-on-accent)]'
+                    : 'bg-[var(--ui-social-surface2)] text-[var(--ui-social-muted)] ring-1 ring-[var(--ui-social-line)]',
+                )}
+              >
+                {reason}
+              </button>
+            ))}
           </div>
+          <textarea
+            value={reportReason}
+            onChange={(e) => setReportReason(e.target.value)}
+            placeholder="补充说明（选填）"
+            rows={3}
+            className="w-full rounded-xl bg-[var(--ui-social-bg)] px-3 py-2 text-[16px] text-[var(--ui-social-text)] outline-none ring-1 ring-[var(--ui-social-line)] focus-visible:ring-[var(--ui-social-accent)]"
+          />
+          <p className="text-[12px] leading-5 text-[var(--ui-social-faint)]">
+            提交即表示你确认内容违反
+            <Link href="/terms#community" className="mx-1 underline">社区规范</Link>
+            ，处理结果可在通知中查看。
+          </p>
+          <button
+            onClick={submitReport}
+            disabled={reporting || !reportReason.trim()}
+            className="m-pressable min-h-12 w-full rounded-full bg-[var(--ui-social-accent)] py-3 text-sm font-medium text-[var(--ui-social-on-accent)] transition-colors disabled:opacity-40"
+          >
+            {reporting ? '提交中…' : '提交举报'}
+          </button>
         </div>
-      )}
+      </BottomSheet>
       {showEdit && (
         <div className="fixed inset-0 z-[80]">
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm" onClick={() => setShowEdit(false)} />

@@ -108,6 +108,7 @@ function LoginPageContent() {
   const [isAuthed, setIsAuthed] = useState(false)
   const [mode, setMode] = useState<'login' | 'register'>('login')
   const [isRegistering, setIsRegistering] = useState(false)
+  const [agreed, setAgreed] = useState(false)
 
   const [showAlbumLock, setShowAlbumLock] = useState(false)
   const [albumPassword, setAlbumPassword] = useState('')
@@ -178,6 +179,10 @@ function LoginPageContent() {
       setError('密码至少需要 8 位字符')
       return
     }
+    if (!agreed) {
+      setError('请先阅读并同意《用户协议》和《隐私政策》')
+      return
+    }
     setIsRegistering(true)
     try {
       const res = await fetch(apiUrl('/api/register'), {
@@ -207,6 +212,7 @@ function LoginPageContent() {
     setError('')
     setPassword('')
     setConfirmPassword('')
+    setAgreed(false)
   }
 
   const handleAlbumUnlock = async (e: React.FormEvent) => {
@@ -351,6 +357,24 @@ function LoginPageContent() {
                     />
                   )}
 
+                  {mode === 'register' && (
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-[12px] bg-[var(--m-surface-2)] px-3 py-2.5">
+                      <input
+                        type="checkbox"
+                        checked={agreed}
+                        onChange={(e) => setAgreed(e.target.checked)}
+                        className="mt-0.5 h-5 w-5 shrink-0 rounded accent-[var(--m-accent)]"
+                      />
+                      <span className="text-[12px] leading-5 text-[var(--m-muted)]">
+                        我已阅读并同意
+                        <a href="/terms" target="_blank" rel="noopener noreferrer" className="mx-0.5 font-semibold text-[var(--m-accent-strong)] underline">《用户协议》</a>
+                        和
+                        <a href="/privacy" target="_blank" rel="noopener noreferrer" className="mx-0.5 font-semibold text-[var(--m-accent-strong)] underline">《隐私政策》</a>
+                        ，并了解账号可随时注销。
+                      </span>
+                    </label>
+                  )}
+
                   {error && (
                     <div role="alert" className="flex items-start gap-2 rounded-[12px] bg-[color-mix(in_srgb,var(--danger-soft)_10%,white)] px-3.5 py-3 text-[13px] leading-5 text-[var(--danger-soft)]">
                       <Icon icon={X} size="sm" className="mt-0.5 shrink-0" />
@@ -383,7 +407,7 @@ function LoginPageContent() {
                     icon={ArrowRight}
                     iconPosition="trailing"
                     loading={mode === 'login' ? loading : isRegistering}
-                    disabled={loading || isRegistering}
+                    disabled={loading || isRegistering || (mode === 'register' && !agreed)}
                   >
                     {mode === 'login' ? '登录并进入' : '注册并进入'}
                   </Button>

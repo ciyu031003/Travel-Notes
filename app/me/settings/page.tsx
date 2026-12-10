@@ -13,11 +13,16 @@ import {
   Save,
   ShieldCheck,
   User,
+  FileText,
+  LifeBuoy,
+  Trash2,
+  TriangleAlert,
 } from 'lucide-react'
 import { Icon } from '@/components/mobile/Icon'
 import { Heart } from '@/lib/mobile/icon-system'
 import { LargeTitle } from '@/components/mobile/LargeTitle'
 import { ListSection, ListRow } from '@/components/mobile/ListRow'
+import { BottomSheet } from '@/components/mobile/BottomSheet'
 import { apiUrl } from '@/lib/api-base'
 import { localDayKey, sortedLocalDayKeys } from '../_shared/local-day'
 import { useApi } from '@/lib/client/use-api'
@@ -78,6 +83,11 @@ export default function MeSettingsPage() {
   const [bio, setBio] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleteConfirm, setDeleteConfirm] = useState('')
+  const [deleteError, setDeleteError] = useState('')
+  const [deleting, setDeleting] = useState(false)
 
   /**
    * 表单回填保护（本地优先水合引入的第二批 data）。
@@ -238,6 +248,45 @@ export default function MeSettingsPage() {
     router.push('/login')
   }
 
+  const resetDeleteSheet = () => {
+    setDeleteOpen(false)
+    setDeletePassword('')
+    setDeleteConfirm('')
+    setDeleteError('')
+  }
+
+  /** 注销账号（App Store 5.1.1(v)）：先校验密码与确认文字，成功后清本地并回登录页。 */
+  const deleteAccount = async () => {
+    if (deleting) return
+    if (!deletePassword) {
+      setDeleteError('请输入当前密码')
+      return
+    }
+    if (deleteConfirm.trim() !== '注销') {
+      setDeleteError('请输入「注销」两个字确认')
+      return
+    }
+    setDeleting(true)
+    setDeleteError('')
+    try {
+      const res = await fetch(apiUrl('/api/me/account'), {
+        method: 'DELETE',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password: deletePassword, confirm: '注销' }),
+      })
+      const json = (await res.json().catch(() => null)) as { error?: string } | null
+      if (!res.ok) throw new Error(json?.error || '注销失败，请稍后重试')
+      toast.success('账号已注销')
+      await performLogout()
+      router.replace('/login')
+    } catch (e) {
+      setDeleteError(e instanceof Error ? e.message : '注销失败，请稍后重试')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   return (
     <div className="min-h-dvh bg-[var(--ui-social-bg)] pb-[calc(96px+env(safe-area-inset-bottom))] text-[var(--ui-social-text)]">
       {/* 左缘右滑返回由全局壳（LayoutContent）提供，页面不再重复挂载（一滑退两层 bug） */}
@@ -377,6 +426,12 @@ export default function MeSettingsPage() {
               )}
             </ListSection>
 
+            <ListSection title="隐私与协议" className="mt-6">
+              <ListRow icon={ShieldCheck} tone="blush" title="隐私政策" description="我们收集哪些信息、如何使用与删除" href="/privacy" />
+              <ListRow icon={FileText} tone="sun" title="用户协议" description="账号、社区规范与内容规则" href="/terms" />
+              <ListRow icon={LifeBuoy} tone="accent" title="帮助与联系" description="常见问题、举报与客服邮箱" href="/support" />
+            </ListSection>
+
             {/*
               关于：应用商店（小米《APP备案编号的应用内展示指南》/ 华为 / OPPO / vivo / 应用宝）
               要求 App 在「设置 - 关于」这类显著位置展示 App 备案编号，且编号可跳转工信部备案系统。
@@ -405,6 +460,76 @@ export default function MeSettingsPage() {
               <Icon icon={LogOut} size="sm" />
               退出登录
             </button>
+
+            <button
+              type="button"
+              onClick={() => setDeleteOpen(true)}
+              className="mt-3 flex w-full items-center justify-center gap-2 rounded-[1.4rem] py-3 text-[13px] font-medium text-[var(--danger-soft)] transition active:scale-[0.99]"
+            >
+              <Icon icon={Trash2} size="sm" />
+              注销账号
+            </button>
+            <p className="mt-2 text-center text-[11px] leading-5 text-[var(--ui-social-faint)]">
+              注销后账号无法登录，个人数据将删除或匿名化；共享空间中的内容可能以「已注销用户」保留。
+            </p>
+
+            <BottomSheet open={deleteOpen} onClose={resetDeleteSheet} title="注销账号" scrim="strong">
+              <div className="space-y-4 pb-[calc(env(safe-area-inset-bottom)+8px)]">
+                <div className="flex gap-3 rounded-[14px] bg-[color-mix(in_srgb,var(--danger-soft)_8%,var(--ui-social-surface))] p-3.5">
+                  <Icon icon={TriangleAlert} size="sm" className="mt-0.5 shrink-0 text-[var(--danger-soft)]" />
+                  <div className="min-w-0 text-[13px] leading-5 text-[var(--ui-social-muted)]">
+                    <p className="font-semibold text-[var(--ui-social-text)]">此操作不可撤销</p>
+                    <p className="mt-1">账号、登录状态、推送 token、社交关系将被清理；你创建的独立空间会被删除，共享空间会转移给其他成员。</p>
+                  </div>
+                </div>
+
+                <label className="block">
+                  <span className="text-[12px] font-medium text-[var(--ui-social-muted)]">当前密码</span>
+                  <input
+                    type="password"
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                    autoComplete="current-password"
+                    placeholder="用于确认是你本人"
+                    className="mt-1.5 h-12 w-full rounded-xl bg-[var(--ui-social-bg)] px-4 text-[16px] outline-none ring-1 ring-[var(--ui-social-line)] focus-visible:ring-[var(--ui-social-accent)]"
+                  />
+                </label>
+
+                <label className="block">
+                  <span className="text-[12px] font-medium text-[var(--ui-social-muted)]">输入「注销」确认</span>
+                  <input
+                    value={deleteConfirm}
+                    onChange={(e) => setDeleteConfirm(e.target.value)}
+                    placeholder="注销"
+                    className="mt-1.5 h-12 w-full rounded-xl bg-[var(--ui-social-bg)] px-4 text-[16px] outline-none ring-1 ring-[var(--ui-social-line)] focus-visible:ring-[var(--ui-social-accent)]"
+                  />
+                </label>
+
+                {deleteError && (
+                  <p role="alert" className="rounded-xl bg-[color-mix(in_srgb,var(--danger-soft)_10%,transparent)] px-3 py-2 text-[12px] leading-5 text-[var(--danger-soft)]">
+                    {deleteError}
+                  </p>
+                )}
+
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={resetDeleteSheet}
+                    className="m-pressable h-12 flex-1 rounded-full bg-[var(--ui-social-surface)] text-[14px] font-medium text-[var(--ui-social-muted)] ring-1 ring-[var(--ui-social-line)]"
+                  >
+                    取消
+                  </button>
+                  <button
+                    type="button"
+                    onClick={deleteAccount}
+                    disabled={deleting}
+                    className="m-pressable h-12 flex-1 rounded-full bg-[var(--danger-soft)] text-[14px] font-semibold text-white disabled:opacity-50"
+                  >
+                    {deleting ? '注销中…' : '确认注销'}
+                  </button>
+                </div>
+              </div>
+            </BottomSheet>
 
           </>
         )}

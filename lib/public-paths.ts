@@ -10,6 +10,13 @@
 
 export const PUBLIC_PATHS = [
   '/login',
+  // 法律页面（隐私政策 / 用户协议 / 帮助与支持）：**必须匿名可访问**。
+  // App Store 5.1.1 要求隐私政策链接可公网访问，审核员是未登录状态点开的；
+  // 若被登录门禁重定向到 /login，审核会以「隐私政策不可访问」直接驳回。
+  // 国内 APP 备案核验同理（备案信息里填的就是这三个地址）。
+  '/privacy',
+  '/terms',
+  '/support',
   '/download',
   '/admin/login',
   '/admin/setup',

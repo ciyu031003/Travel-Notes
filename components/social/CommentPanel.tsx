@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react'
-import { Send, X, CornerDownRight, Heart, Trash2, Copy, Share2, MoreHorizontal } from 'lucide-react'
+import { Send, X, CornerDownRight, Heart, Trash2, Copy, Share2, MoreHorizontal, Flag } from 'lucide-react'
 import { Icon } from '@/components/mobile/Icon'
 import SocialAvatar from '@/components/social/SocialAvatar'
 import { useCloseOnBack } from '@/hooks/use-close-on-back'
@@ -306,6 +306,10 @@ export default function CommentPanel({
   const [actionTarget, setActionTarget] = useState<{ id: number; content: string; name: string; mine: boolean } | null>(null)
   /** 自绘删除确认（替代安卓原生 confirm —— 原生弹窗与全站设计语言割裂） */
   const [confirmDelete, setConfirmDelete] = useState<{ id: number } | null>(null)
+  /** 举报评论（App Store 1.2：评论也是 UGC，必须有举报入口） */
+  const [reportTarget, setReportTarget] = useState<{ id: number } | null>(null)
+  const [reportReason, setReportReason] = useState('')
+  const [reporting, setReporting] = useState(false)
 
   // P2-B2：统一弹层基座（焦点圈定/恢复、背景 inert、滚动锁、ESC/返回键）
   const panelRef = useRef<HTMLDivElement>(null)
@@ -378,6 +382,29 @@ export default function CommentPanel({
       toast.error('网络错误，请稍后重试')
     }
   }, [comments, load, onCountChange])
+
+  const COMMENT_REPORT_REASONS = ['不当内容', '广告/引流', '人身攻击', '侵犯隐私', '其他'] as const
+
+  const submitCommentReport = useCallback(async () => {
+    if (!reportTarget || !reportReason.trim() || reporting) return
+    setReporting(true)
+    try {
+      const res = await fetch(apiUrl('/api/social/comments/' + reportTarget.id + '/report'), {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: reportReason.trim() }),
+      })
+      if (!res.ok) throw new Error('report failed')
+      toast.success('举报已提交，我们会在 24 小时内处理')
+      setReportTarget(null)
+      setReportReason('')
+    } catch {
+      toast.error('举报失败，请稍后重试')
+    } finally {
+      setReporting(false)
+    }
+  }, [reportTarget, reportReason, reporting])
 
   const copyComment = useCallback(async (text: string) => {
     try {
@@ -586,6 +613,16 @@ export default function CommentPanel({
               <Icon icon={Copy} size="sm" tone="muted" />
               <span className="text-sm text-[var(--ui-social-text)]">复制</span>
             </button>
+            {!actionTarget.mine && (
+              <button
+                type="button"
+                onClick={() => { setReportTarget({ id: actionTarget.id }); setActionTarget(null) }}
+                className="m-pressable flex min-h-[52px] w-full items-center gap-3 rounded-xl px-3.5 text-left"
+              >
+                <Icon icon={Flag} size="sm" tone="muted" />
+                <span className="text-sm text-[var(--ui-social-text)]">举报</span>
+              </button>
+            )}
             {actionTarget.mine && (
               <button
                 type="button"
@@ -598,6 +635,44 @@ export default function CommentPanel({
             )}
           </div>
         )}
+      </BottomSheet>
+
+      <BottomSheet open={reportTarget !== null} onClose={() => setReportTarget(null)} title="举报评论" scrim="strong">
+        <div className="space-y-4 pb-[calc(env(safe-area-inset-bottom)+8px)]">
+          <p className="text-[13px] leading-5 text-[var(--ui-social-muted)]">选择举报原因，我们会在 24 小时内核查。</p>
+          <div className="flex flex-wrap gap-2">
+            {COMMENT_REPORT_REASONS.map((reason) => (
+              <button
+                key={reason}
+                type="button"
+                onClick={() => setReportReason(reason)}
+                className={cn(
+                  'min-h-10 rounded-full px-3.5 text-[13px] transition-colors',
+                  reportReason === reason
+                    ? 'bg-[var(--ui-social-accent)] text-[var(--ui-social-on-accent)]'
+                    : 'bg-[var(--ui-social-surface2)] text-[var(--ui-social-muted)] ring-1 ring-[var(--ui-social-line)]',
+                )}
+              >
+                {reason}
+              </button>
+            ))}
+          </div>
+          <textarea
+            value={reportReason}
+            onChange={(e) => setReportReason(e.target.value)}
+            placeholder="补充说明（选填）"
+            rows={3}
+            className="w-full rounded-xl bg-[var(--ui-social-bg)] px-3 py-2 text-[16px] text-[var(--ui-social-text)] outline-none ring-1 ring-[var(--ui-social-line)] focus-visible:ring-[var(--ui-social-accent)]"
+          />
+          <button
+            type="button"
+            onClick={submitCommentReport}
+            disabled={reporting || !reportReason.trim()}
+            className="m-pressable min-h-12 w-full rounded-full bg-[var(--ui-social-accent)] py-3 text-sm font-medium text-[var(--ui-social-on-accent)] disabled:opacity-40"
+          >
+            {reporting ? '提交中…' : '提交举报'}
+          </button>
+        </div>
       </BottomSheet>
 
       {/*
