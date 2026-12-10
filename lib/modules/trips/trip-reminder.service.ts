@@ -2,6 +2,7 @@ import { prisma } from '@/lib/db'
 import { logger } from '@/lib/infrastructure/logger'
 import { sendMail } from '@/lib/infrastructure/mailer'
 import { sendPushToUser } from './push.service'
+import { sendFcmToUser } from './fcm.service'
 import { weatherSummaryForPlan } from './weather.service'
 import { toYmd, ymdDiff, ymdInTimeZone } from './trip-phase'
 import { addDaysYmd, DEFAULT_TIMEZONE, planTimezoneOf, zonedWallTimeToUtc } from './trip-time'
@@ -245,6 +246,13 @@ export async function runDueTripReminders(options: { userId?: number; now?: Date
       })
       // 浏览器推送（PWA/桌面；未配置 VAPID 时静默跳过）
       void sendPushToUser(row.userId, {
+        title,
+        body,
+        link: planLink(row.plan.space?.slug ?? null, row.planId),
+        tag: 'plan-' + row.planId + '-' + row.kind,
+      }).catch(() => undefined)
+      // 原生 FCM（Android/iOS；未配置服务账号时静默跳过）
+      void sendFcmToUser(row.userId, {
         title,
         body,
         link: planLink(row.plan.space?.slug ?? null, row.planId),

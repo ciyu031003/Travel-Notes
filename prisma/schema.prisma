@@ -147,6 +147,7 @@ model User {
   notificationActed Notification[] @relation("NotificationActor")
   tripReminders     TripReminder[] @relation("TripReminderReceiver")
   pushSubscriptions PushSubscription[]
+  devicePushTokens  DevicePushToken[]
   reports           Report[]
   blockedBy         UserBlock[]    @relation("UserBlocker")
   blockedUsers      UserBlock[]    @relation("UserBlocked")
@@ -1006,6 +1007,21 @@ model PushSubscription {
   auth      String   @db.VarChar(64)
   userAgent String?  @db.VarChar(255)
   createdAt DateTime @default(now()) @db.Timestamp(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// 原生设备推送 Token（FCM / APNs 经 FCM 转发；V3 P2）
+model DevicePushToken {
+  id         Int      @id @default(autoincrement())
+  userId     Int
+  token      String   @unique @db.VarChar(512)
+  platform   String   @default("android") @db.VarChar(20)
+  userAgent  String?  @db.VarChar(255)
+  createdAt  DateTime @default(now()) @db.Timestamp(3)
+  lastSeenAt DateTime @default(now()) @db.Timestamp(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
