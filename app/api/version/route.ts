@@ -31,7 +31,7 @@ export async function GET() {
     version: APP_VERSION,
     buildNumber: APP_BUILD_NUMBER,
     downloadUrl: APP_DOWNLOAD_URL,
-    changelog: process.env.APP_CHANGELOG || '1.31.1：天气提醒、同行者公开确认、计划→记录增量同步、旅程指标看板。',
+    changelog: process.env.APP_CHANGELOG || '1.31.2：启用原生推送（FCM/APNs），支持代理自动切换；出发提醒可通过系统通知接收。',
     forceUpdate,
     sha256: APP_APK_SHA256,
     size: APP_APK_SIZE,

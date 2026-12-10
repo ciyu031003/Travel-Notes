@@ -1,4 +1,5 @@
 import { createSign } from 'crypto'
+import { ProxyAgent, fetch as undiciFetch } from 'undici'
 import { prisma } from '@/lib/db'
 import { logger } from '@/lib/infrastructure/logger'
 
@@ -26,6 +27,19 @@ interface FcmPayload {
 
 let accountCache: ServiceAccount | null | undefined
 let tokenCache: { token: string; exp: number } | null = null
+let proxyAgent: ProxyAgent | null | undefined
+
+/** 服务器在国内，Google 端点需经代理；未配置 FCM_PROXY_URL 时走直连（海外服务器）。 */
+function fcmFetch(url: string, init: RequestInit): Promise<Response> {
+  const proxy = (process.env.FCM_PROXY_URL || '').trim()
+  if (!proxy) return fetch(url, init)
+  try {
+    if (proxyAgent === undefined) proxyAgent = new ProxyAgent(proxy)
+    return undiciFetch(url, { ...(init as never), dispatcher: proxyAgent }) as unknown as Promise<Response>
+  } catch {
+    return fetch(url, init)
+  }
+}
 
 function base64url(input: string | Buffer): string {
   return Buffer.from(input).toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_')
@@ -80,7 +94,7 @@ async function getAccessToken(): Promise<string | null> {
     signer.update(header + '.' + claims)
     const signature = base64url(signer.sign(account.privateKey))
     const assertion = header + '.' + claims + '.' + signature
-    const res = await fetch('https://oauth2.googleapis.com/token', {
+    const res = await fcmFetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -141,7 +155,7 @@ export async function sendFcmToUser(userId: number, payload: FcmPayload): Promis
   let sent = 0
   for (const row of rows) {
     try {
-      const res = await fetch('https://fcm.googleapis.com/v1/projects/' + account.projectId + '/messages:send', {
+      const res = await fcmFetch('https://fcm.googleapis.com/v1/projects/' + account.projectId + '/messages:send', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
         body: JSON.stringify({

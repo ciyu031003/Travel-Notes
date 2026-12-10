@@ -116,8 +116,8 @@ services:
       APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-}
       # OTA 版本（/api/version 供 App 检查更新；默认值由 scripts/bump-version.cjs 同步，
       # verify-version.cjs 会校验它和 package.json 一致，避免漏配 .env 时下发 1.0.0 触发误强更）
-      APP_VERSION: ${APP_VERSION:-1.31.1}
-      APP_BUILD_NUMBER: ${APP_BUILD_NUMBER:-115}
+      APP_VERSION: ${APP_VERSION:-1.31.2}
+      APP_BUILD_NUMBER: ${APP_BUILD_NUMBER:-116}
       APP_DOWNLOAD_URL: ${APP_DOWNLOAD_URL:-https://travel-notes.yuanabd.cn/downloads/tiantu.apk}
       # 更新弹窗文案（app/api/version/route.ts 支持 APP_CHANGELOG 覆盖）。
       # 此前 compose 没转发这个变量 → 每次改文案都被迫改代码、重新构建镜像。
@@ -140,6 +140,7 @@ services:
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:admin@travel-notes.yuanabd.cn}
       # 原生 FCM/APNs（可选；需要 Firebase 服务账号 JSON）
       FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
+      FCM_PROXY_URL: ${FCM_PROXY_URL:-}
       # 媒体分片/转码临时目录根（默认 os.tmpdir()）。多副本时指向共享卷，
       # 否则「init 在副本 A、chunk 落到副本 B」会找不到会话目录。
       MEDIA_TMP_DIR: ${MEDIA_TMP_DIR:-}
