@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	  APNs 推送 entitlement。
+	    · Debug / TestFlight 用 development，App Store 分发时 Xcode 依据描述文件自动换成 production；
+	    · 没有这条，@capacitor/push-notifications 在真机 register() 会直接失败（模拟器本来就不支持推送）；
+	    · 与 Firebase 无关：iOS 侧由 Capacitor 插件直接向 APNs 注册拿 device token，
+	      服务端再经 APNs（或 FCM 转发 APNs）下发。详见 docs/deploy/iOS-推送与签名.md。
+	-->
+	<key>aps-environment</key>
+	<string>development</string>
+</dict>
+</plist>

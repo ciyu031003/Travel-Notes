@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CAPACITOR_DEBUG</key>
+	<string>$(CAPACITOR_DEBUG)</string>
+	<!-- 主语言简体中文：App Store Connect 主语言也要选「简体中文」 -->
+	<key>CFBundleDevelopmentRegion</key>
+	<string>zh-Hans</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>zh-Hans</string>
+		<string>en</string>
+	</array>
+	<key>CFBundleDisplayName</key>
+	<string>甜途</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>$(PRODUCT_NAME)</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(MARKETING_VERSION)</string>
+	<key>CFBundleVersion</key>
+	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<!-- 只使用 HTTPS 与系统自带加密，不属于需申报的出口加密，填 false 免去每次上传的合规问答 -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	<!-- ===== 权限文案（Apple 5.1.1 + 国内合规）=====
+	     每条都要说清「为什么需要」；缺一条会在调用该能力时直接闪退。
+	     与 @capacitor/camera（相机/相册）、地图定位、隐私锁（Face ID）的实际调用一一对应。 -->
+	<key>NSCameraUsageDescription</key>
+	<string>甜途需要使用相机，用于拍摄旅行照片并上传到你的旅行记录。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>甜途需要访问相册，用于从相册中选择旅行照片上传。</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>甜途需要把图片保存到相册，用于把旅行海报等作品存进你的相册。</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>甜途仅在使用期间获取你的位置，用于在地图上定位你附近的地点并选择行程地点。</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>甜途使用面容 ID 快速解锁隐私锁，避免每次手动输入口令。</string>
+	<!-- 推送：后台远程通知（iOS 13+ 收后台通知必须声明） -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
+	<key>UIApplicationSceneManifest</key>
+	<dict>
+		<key>UIApplicationSupportsMultipleScenes</key>
+		<false/>
+		<key>UISceneConfigurations</key>
+		<dict>
+			<key>UIWindowSceneSessionRoleApplication</key>
+			<array>
+				<dict>
+					<key>UISceneConfigurationName</key>
+					<string>Default Configuration</string>
+					<key>UISceneDelegateClassName</key>
+					<string>$(PRODUCT_MODULE_NAME).SceneDelegate</string>
+					<key>UISceneStoryboardFile</key>
+					<string>Main</string>
+				</dict>
+			</array>
+		</dict>
+	</dict>
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<!-- arm64：iOS 11+ 只支持 64 位；模板里的 armv7 会被 App Store 校验挑出来 -->
+	<key>UIRequiredDeviceCapabilities</key>
+	<array>
+		<string>arm64</string>
+	</array>
+	<!-- 竖屏为主（方案 §2.1）：只保留 Portrait -->
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+	</array>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<true/>
+</dict>
+</plist>

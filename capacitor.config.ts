@@ -17,6 +17,29 @@ const config: CapacitorConfig = {
    * 启动图 → 空壳 → 首帧 全程同色过渡。同时不影响任何页面自身的背景。
    */
   backgroundColor: '#FFF6F8',
+  /**
+   * iOS 段（2026-12 首次接入）—— **只影响 iOS 壳，Android 行为一行不改**。
+   *
+   * 为什么每一条都要显式写：
+   *  · contentInset: Capacitor 默认 'never'，但一旦被模板/升级改回 'automatic'，
+   *    WKWebView 会按安全区自动内缩，而页面里还有 --m-safe-top 吃一次 env(safe-area-inset-top)
+   *    —— 顶部会出现两倍留白（Android 侧 SystemBars 已踩过同类问题，这里提前钉住）；
+   *  · scrollEnabled: true 是默认值，显式声明是为了防止以后误关（关掉等于整页不能滚）；
+   *  · preferredContentMode: 'mobile' —— 不让 WKWebView 在 iPad / 大屏上按桌面排版渲染，
+   *    甜途的移动端布局只有一套（TARGETED_DEVICE_FAMILY=1，暂不支持 iPad）；
+   *  · allowsLinkPreview: false —— 长按链接弹出 Safari 预览会打断旅行圈/评论里的长按菜单；
+   *  · limitsNavigationsToAppBoundDomains: false —— 地图瓦片、COS/CDN 图片都在站外域名，
+   *    开启 App-Bound Domains 会导致这些资源被 WKWebView 拦掉（且需要额外维护 WKAppBoundDomains 白名单）；
+   *  · backgroundColor 与顶层同色：启动图 → 空壳 → 首帧 全程 #FFF6F8，不闪白。
+   */
+  ios: {
+    contentInset: 'never',
+    scrollEnabled: true,
+    preferredContentMode: 'mobile',
+    allowsLinkPreview: false,
+    limitsNavigationsToAppBoundDomains: false,
+    backgroundColor: '#FFF6F8',
+  },
   android: {
     /**
      * C1：禁止 WebView 混合内容。
