@@ -167,11 +167,11 @@ export async function fetchCityHighlights(city: string): Promise<{
     // 城市中心拿不到不致命：景点列表仍可用（前端用本地城市表兜底中心点）
   }
 
-  // 2) 景点：风景名胜 + 游乐场；5A 由 keytag/名称识别（见 lib/map/city-highlights）
+  // 2) 景点：风景名胜 + 公园/动物园/植物园 + 游乐场；5A 由 keytag/名称识别
   const data = await requestJson('/place/text', {
     keywords: '景点',
     city: name,
-    types: '110000|080501',
+    types: '110000|110100|110200|110300|080501',
     offset: '25',
     page: '1',
     extensions: 'base',

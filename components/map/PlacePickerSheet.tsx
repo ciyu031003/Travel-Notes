@@ -11,7 +11,7 @@ import { useMapCapabilities } from '@/lib/map/use-map-capabilities'
 import { useMapDisplayMode } from '@/lib/map/use-map-display-mode'
 import { useCityHighlights } from '@/lib/map/use-city-highlights'
 import { resolvePlaceFromLocationText } from '@/lib/map/city-coords'
-import { clusterAttractions, zoomForBounds } from '@/lib/map/city-highlights'
+import { clusterAttractions, zoomForBounds, type Attraction } from '@/lib/map/city-highlights'
 import { useCityDistrictBounds } from '@/lib/map/use-city-district-bounds'
 import { armMapRuntime } from '@/lib/map/use-map-runtime'
 import { boundsCenter } from '@/lib/map/city-district'
@@ -247,6 +247,8 @@ export default function PlacePickerSheet({
   const regeoAbortRef = useRef<AbortController | null>(null)
   /** 会话内坐标→地址去重（不落盘；相同坐标不重复扣逆地理预算） */
   const regeoCacheRef = useRef<Map<string, string>>(new Map())
+  /** 同一坐标正在请求中：地图 click 与 POI hotspotclick 会几乎同时触发，避免双扣预算 */
+  const regeoInflightRef = useRef<Set<string>>(new Set())
   const editingRef = useRef(false)
   const pickedViaRef = useRef<'center' | 'marker' | 'poi' | null>(null)
   const markerGuardRef = useRef(0)
@@ -406,7 +408,7 @@ export default function PlacePickerSheet({
         const params = new URLSearchParams({
           lat: String(first.lat),
           lng: String(first.lng),
-          types: '110000',
+          types: '110000|110100|110200|110300|080501',
         })
         const res = await fetch(apiUrl('/api/map/search?' + params.toString()), { credentials: 'include' })
         const data = (await res.json().catch(() => null)) as { items?: RemotePlace[]; degraded?: boolean } | null
@@ -449,12 +451,14 @@ export default function PlacePickerSheet({
         if (!editingRef.current && pickedViaRef.current !== 'poi') setAddressDraft(cached)
         return
       }
+      if (regeoInflightRef.current.has(key)) return
       const budget = consumeSession(budgetRef.current, 'regeo')
       if (!budget.allowed) {
         setNotice('地址查询次数已用完，可以直接手填地点名')
         return
       }
       budgetRef.current = budget.budget
+      regeoInflightRef.current.add(key)
       const seq = regeoSeqRef.current + 1
       regeoSeqRef.current = seq
       regeoAbortRef.current?.abort()
@@ -486,6 +490,7 @@ export default function PlacePickerSheet({
         if ((error as Error)?.name === 'AbortError') return
         if (seq === regeoSeqRef.current) setNotice('网络不可用，可以直接手填地点名')
       } finally {
+        regeoInflightRef.current.delete(key)
         if (seq === regeoSeqRef.current) setRegeoLoading(false)
       }
     },
@@ -592,14 +597,16 @@ export default function PlacePickerSheet({
   const mapMarkers = useMemo<MapMarker[]>(() => {
     const own: PlaceRef[] = []
     if (pickedPoint) {
-      // 拖动/点按落点由中心针表达，不再叠一个 marker；点景点时才画该景点
-      if (pickedVia === 'marker' && pickedPlace) own.push(pickedPlace)
+      // 拖动/点按落点由中心针表达，不再叠一个 marker；点景点（自绘或高德热点）时画选中点
+      if ((pickedVia === 'marker' || pickedVia === 'poi') && pickedPlace) own.push(pickedPlace)
     } else if (focus) {
       own.push(focus)
     }
     const markers = own.map((place, index) => ({ id: 'picker-' + index, place, label: place.name }))
     // 选城后把该城市的著名景点一起画上（5A / 游乐园用 3D 悬浮图标）
-    return pickedPoint && pickedVia === 'marker' ? markers : [...attractionMarkers, ...markers]
+    return pickedPoint && (pickedVia === 'marker' || pickedVia === 'poi')
+      ? markers
+      : [...attractionMarkers, ...markers]
   }, [pickedPoint, pickedVia, pickedPlace, focus, attractionMarkers])
 
   /** 地图视野：城市边界中心 > 城市中心（接口返回）> 本地城市兜底 > 全国 */
@@ -642,7 +649,11 @@ export default function PlacePickerSheet({
     budgetRef.current = budget.budget
     setAreaLoading(true)
     try {
-      const params = new URLSearchParams({ lat: String(point.lat), lng: String(point.lng), types: '110000' })
+      const params = new URLSearchParams({
+        lat: String(point.lat),
+        lng: String(point.lng),
+        types: '110000|110100|110200|110300|080501',
+      })
       const res = await fetch(apiUrl('/api/map/search?' + params.toString()), { credentials: 'include' })
       const data = (await res.json().catch(() => null)) as { items?: RemotePlace[]; degraded?: boolean } | null
       if (!res.ok || data?.degraded || !Array.isArray(data?.items)) {
@@ -670,6 +681,31 @@ export default function PlacePickerSheet({
   }, [query, pickedPoint, mapCenter, pick])
 
   const cityCounts = cityData?.counts ?? { fiveA: 0, themePark: 0, scenic: 0 }
+  /** 城市景点列表筛选：地图上图标可能被底图 POI 抢走，列表保证每个景区都能直接选 */
+  const [attractionFilter, setAttractionFilter] = useState<'all' | 'five-a' | 'theme-park' | 'scenic'>('all')
+  const filteredAttractions = useMemo(() => {
+    const list = cityData?.attractions || []
+    const order: Record<string, number> = { 'five-a': 0, 'theme-park': 1, scenic: 2 }
+    return list
+      .filter((item) => attractionFilter === 'all' || item.category === attractionFilter)
+      .slice()
+      .sort((a, b) => (order[a.category] ?? 9) - (order[b.category] ?? 9))
+      .slice(0, 40)
+  }, [cityData, attractionFilter])
+
+  const pickAttraction = useCallback(
+    (attraction: Attraction) => {
+      pick({
+        name: attraction.name,
+        lat: attraction.lat,
+        lng: attraction.lng,
+        coordSys: 'gcj02',
+        source: 'amap',
+        city: cityName || undefined,
+      })
+    },
+    [pick, cityName],
+  )
 
   /**
    * 已选位置的展示名：优先反地理地址/景点名 → 城市名 → 「所选位置」。
@@ -842,7 +878,7 @@ export default function PlacePickerSheet({
       </header>
 
       {/* 底部面板：已选位置 / 城市景点 / 搜索结果（可滚动，不遮挡地图拖动） */}
-      <div className="absolute inset-x-0 bottom-0 z-20 max-h-[52%] overflow-y-auto rounded-t-[20px] bg-[var(--m-surface-solid)]/97 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 shadow-[var(--m-shadow-lg)] backdrop-blur">
+      <div className="absolute inset-x-0 bottom-0 z-20 max-h-[62%] overflow-y-auto rounded-t-[20px] bg-[var(--m-surface-solid)]/97 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 shadow-[var(--m-shadow-lg)] backdrop-blur">
         <div className="mb-2 flex justify-center">
           <span className="h-1 w-10 rounded-full bg-[var(--m-line)]" aria-hidden="true" />
         </div>
@@ -892,6 +928,60 @@ export default function PlacePickerSheet({
           </div>
         )}
 
+        {cityData && cityData.attractions.length > 0 && (
+          <section data-testid="picker-city-attractions" className="mt-2">
+            <div className="flex items-center gap-2">
+              <p className="flex min-w-0 flex-1 items-center gap-1 text-[13px] font-semibold text-[var(--m-muted)]">
+                <Icon icon={Mountain} size="sm" />
+                选择景区
+              </p>
+              <div className="flex flex-none gap-1 overflow-x-auto" role="tablist" aria-label="景区类型筛选">
+                {([
+                  ['all', '全部'],
+                  ['five-a', '5A'],
+                  ['theme-park', '乐园'],
+                  ['scenic', '景点'],
+                ] as const).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={attractionFilter === key}
+                    onClick={() => setAttractionFilter(key)}
+                    className={
+                      'h-7 flex-none rounded-full px-2.5 text-[11px] font-medium ' +
+                      (attractionFilter === key
+                        ? 'bg-[var(--m-accent-strong)] text-[var(--m-on-accent)]'
+                        : 'bg-[var(--m-surface-2)] text-[var(--m-muted)]')
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <ul className="mt-1 max-h-[168px] divide-y divide-[var(--m-line)] overflow-y-auto">
+              {filteredAttractions.map((attraction) => (
+                <li key={'attraction-' + attraction.id}>
+                  <button
+                    type="button"
+                    onClick={() => pickAttraction(attraction)}
+                    className="flex min-h-11 w-full items-center gap-2 px-1 py-2 text-left"
+                  >
+                    <span className="flex h-7 w-7 flex-none items-center justify-center rounded-full bg-[var(--m-accent-soft)] text-[var(--m-accent-strong)]">
+                      <Icon icon={attraction.category === 'five-a' ? Landmark : attraction.category === 'theme-park' ? Sparkles : Mountain} size="sm" />
+                    </span>
+                    <span className="min-w-0 flex-1 truncate text-[14px] text-[var(--m-text)]">{attraction.name}</span>
+                    <span className="flex-none text-[11px] text-[var(--m-faint)]">
+                      {attraction.category === 'five-a' ? '5A' : attraction.category === 'theme-park' ? '乐园' : '景点'}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         {pickedPoint && (
           <div className="flex items-center gap-2 rounded-[12px] bg-[var(--m-surface-2)] px-3 py-2">
             <div className="min-w-0 flex-1">
@@ -934,13 +1024,27 @@ export default function PlacePickerSheet({
                 </button>
               )}
             </div>
-            <button
-              type="button"
-              onClick={confirmPicked}
-              className="inline-flex h-9 shrink-0 items-center rounded-full bg-[var(--m-accent-strong)] px-4 text-[13px] font-semibold text-[var(--m-on-accent)]"
-            >
-              用这个位置
-            </button>
+            <div className="flex flex-none items-center gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setPickedPoint(null)
+                  setPickedVia(null)
+                  setEditingAddress(false)
+                  setAddressDraft('')
+                }}
+                className="inline-flex h-9 items-center rounded-full border border-[var(--m-line)] px-3 text-[12px] text-[var(--m-muted)]"
+              >
+                重选
+              </button>
+              <button
+                type="button"
+                onClick={confirmPicked}
+                className="inline-flex h-9 items-center rounded-full bg-[var(--m-accent-strong)] px-4 text-[13px] font-semibold text-[var(--m-on-accent)]"
+              >
+                用这个位置
+              </button>
+            </div>
           </div>
         )}
 
